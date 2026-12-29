@@ -17,9 +17,11 @@ type xmlDefinitions struct {
 	Bpmndi          string            `xml:"xmlns:bpmndi,attr"`
 	Dc              string            `xml:"xmlns:dc,attr"`
 	Di              string            `xml:"xmlns:di,attr"`
+	Xsi             string            `xml:"xmlns:xsi,attr,omitempty"`
 	Id              string            `xml:"id,attr"`
 	TargetNamespace string            `xml:"targetNamespace,attr"`
 	DataStores      []xmlElement      `xml:"bpmn:dataStore"`
+	Triggers        []xmlElement      // messages, signals, errors and escalations
 	Collaboration   *xmlCollaboration `xml:"bpmn:collaboration"`
 	Processes       []*xmlProcess     `xml:"bpmn:process"`
 	Diagram         xmlDiagram        `xml:"bpmndi:BPMNDiagram"`
@@ -42,7 +44,8 @@ type xmlProcess struct {
 	IsExecutable bool        `xml:"isExecutable,attr"`
 	LaneSet      *xmlLaneSet `xml:"bpmn:laneSet"`
 	Elements     []*xmlElement
-	Flows        []xmlFlow `xml:"bpmn:sequenceFlow"`
+	Flows        []xmlFlow         `xml:"bpmn:sequenceFlow"`
+	Associations []xmlCompensation `xml:"bpmn:association"`
 }
 
 type xmlLaneSet struct {
@@ -63,11 +66,43 @@ type xmlElement struct {
 	TriggeredByEvent bool             `xml:"triggeredByEvent,attr,omitempty"`
 	DataObjectRef    string           `xml:"dataObjectRef,attr,omitempty"`
 	DataStoreRef     string           `xml:"dataStoreRef,attr,omitempty"`
+	CalledElement    string           `xml:"calledElement,attr,omitempty"`
+	AttachedToRef    string           `xml:"attachedToRef,attr,omitempty"`
+	CancelActivity   string           `xml:"cancelActivity,attr,omitempty"`
+	ForCompensation  bool             `xml:"isForCompensation,attr,omitempty"`
 	Incoming         []string         `xml:"bpmn:incoming"`
 	Outgoing         []string         `xml:"bpmn:outgoing"`
 	Property         *xmlProperty     `xml:"bpmn:property"`
 	DataInputs       []xmlAssociation `xml:"bpmn:dataInputAssociation"`
 	DataOutputs      []xmlAssociation `xml:"bpmn:dataOutputAssociation"`
+	EventTypes       []xmlEventType
+}
+
+type xmlEventType struct {
+	XMLName       xml.Name
+	Id            string         `xml:"id,attr"`
+	MessageRef    string         `xml:"messageRef,attr,omitempty"`
+	SignalRef     string         `xml:"signalRef,attr,omitempty"`
+	ErrorRef      string         `xml:"errorRef,attr,omitempty"`
+	EscalationRef string         `xml:"escalationRef,attr,omitempty"`
+	ActivityRef   string         `xml:"activityRef,attr,omitempty"`
+	TimeDate      *xmlExpression `xml:"bpmn:timeDate"`
+	TimeDuration  *xmlExpression `xml:"bpmn:timeDuration"`
+	TimeCycle     *xmlExpression `xml:"bpmn:timeCycle"`
+	Condition     *xmlExpression `xml:"bpmn:condition"`
+}
+
+type xmlExpression struct {
+	Type string `xml:"xsi:type,attr"`
+	Text string `xml:",chardata"`
+}
+
+// xmlCompensation goes from a boundary event to a compensation handler.
+type xmlCompensation struct {
+	Id        string `xml:"id,attr"`
+	Direction string `xml:"associationDirection,attr"`
+	SourceRef string `xml:"sourceRef,attr"`
+	TargetRef string `xml:"targetRef,attr"`
 }
 
 type xmlProperty struct {
@@ -145,6 +180,7 @@ type generator struct {
 	ids       map[string]string   // node id -> XML id
 	used      map[string]bool     // XML ids already taken
 	linkIds   map[*Link]string
+	events    events
 }
 
 // GenerateXML renders the nodes returned by Build as a BPMN 2.0 document,
@@ -157,6 +193,9 @@ func GenerateXML(nodes map[string]INode) ([]byte, error) {
 		ids:       map[string]string{},
 		used:      map[string]bool{},
 		linkIds:   map[*Link]string{},
+	}
+	if err := g.collectEvents(); err != nil {
+		return nil, err
 	}
 	if err := g.collect(); err != nil {
 		return nil, err
@@ -188,7 +227,12 @@ func (g *generator) collect() error {
 			lanes = append(lanes, n)
 		case *Node:
 			flowNodes = append(flowNodes, n)
+		case *Property:
+			continue
 		case *Link:
+			if n.Type() == NodeTypeAttachment || n.Type() == NodeTypeCompensation {
+				continue
+			}
 			if n.Type() == NodeTypeMember {
 				if _, ok := n.Source(g.nodes).(*Node); ok {
 					return fmt.Errorf("memberOf(%s, %s): %s must be a pool or a lane", n.srcId, n.trgtId, n.srcId)
@@ -245,6 +289,9 @@ func (g *generator) collect() error {
 			g.laneOf[node.Id()] = lane
 			g.processOf[node.Id()] = p
 		}
+	}
+	if err := g.placeBoundaryEvents(); err != nil {
+		return err
 	}
 	for _, node := range flowNodes {
 		p := g.processOf[node.Id()]
@@ -329,11 +376,15 @@ func (g *generator) document() (*xmlDefinitions, error) {
 		}
 	}
 
+	compensations, err := g.compensations()
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range g.processes {
 		if p.pool != nil && len(p.nodes) == 0 && len(p.lanes) == 0 {
 			continue
 		}
-		out := &xmlProcess{Id: p.id, Flows: flows[p]}
+		out := &xmlProcess{Id: p.id, Flows: flows[p], Associations: compensations[p]}
 		if len(p.lanes) > 0 {
 			out.LaneSet = &xmlLaneSet{Id: g.newId("LaneSet_" + p.id)}
 			for _, lane := range p.lanes {
@@ -348,7 +399,7 @@ func (g *generator) document() (*xmlDefinitions, error) {
 		}
 		for _, node := range p.nodes {
 			el := elements[node.Id()]
-			tag := elementTag(node, el, hasData[node.Id()])
+			tag := g.elementTag(node, el, hasData[node.Id()])
 			el.XMLName.Local = "bpmn:" + tag
 			switch node.Type() {
 			case NodeTypeEventSubprocess:
@@ -360,10 +411,18 @@ func (g *generator) document() (*xmlDefinitions, error) {
 				el.DataStoreRef = g.newId("DataStore_" + el.Id)
 				doc.DataStores = append(doc.DataStores, xmlElement{XMLName: xml.Name{Local: "bpmn:dataStore"}, Id: el.DataStoreRef, Name: el.Name})
 			}
+			if err := g.describe(doc, node, el, tag); err != nil {
+				return nil, err
+			}
 			if err := checkEventData(node, el, tag); err != nil {
 				return nil, err
 			}
 			out.Elements = append(out.Elements, el)
+		}
+		for _, c := range g.events.compensations {
+			if c.event != nil && g.processOf[c.activity] == p {
+				out.Elements = append(out.Elements, c.event)
+			}
 		}
 		doc.Processes = append(doc.Processes, out)
 	}
@@ -411,7 +470,7 @@ func (g *generator) checkLink(link *Link) error {
 }
 
 func checkEventData(node *Node, el *xmlElement, tag string) error {
-	if (tag == "startEvent" || tag == "intermediateCatchEvent") && len(el.DataInputs) > 0 {
+	if (tag == "startEvent" || tag == "intermediateCatchEvent" || tag == "boundaryEvent") && len(el.DataInputs) > 0 {
 		return fmt.Errorf("catch event %s cannot read data", node.Id())
 	}
 	if (tag == "endEvent" || tag == "intermediateThrowEvent") && len(el.DataOutputs) > 0 {
@@ -422,7 +481,7 @@ func checkEventData(node *Node, el *xmlElement, tag string) error {
 
 // elementTag maps a node type to its BPMN element. Start and end events are
 // deduced from the links, like startEvent/1 and endEvent/1 in bpmn.pl.
-func elementTag(node *Node, el *xmlElement, hasData bool) string {
+func (g *generator) elementTag(node *Node, el *xmlElement, hasData bool) string {
 	first := len(el.Incoming) == 0 && len(el.Outgoing) > 0
 	last := len(el.Outgoing) == 0 && len(el.Incoming) > 0
 	switch node.Type() {
@@ -443,6 +502,9 @@ func elementTag(node *Node, el *xmlElement, hasData bool) string {
 	case NodeTypeDataStore:
 		return "dataStoreReference"
 	case NodeTypeCatchEvent:
+		if g.events.host[node.Id()] != nil {
+			return "boundaryEvent"
+		}
 		if first {
 			return "startEvent"
 		}
@@ -453,18 +515,39 @@ func elementTag(node *Node, el *xmlElement, hasData bool) string {
 		}
 		return "intermediateThrowEvent"
 	}
+	if tag, ok := taskTags[node.Type()]; ok {
+		return tag
+	}
+	// A generic node: data hints at a task, unless an event type is stated
+	isEvent := !g.usedAsActivity(node.Id()) && (!hasData || len(g.events.types[node.Id()]) > 0)
 	switch {
-	case first && !hasData:
+	case first && isEvent:
 		return "startEvent"
-	case last && !hasData:
+	case last && isEvent:
 		return "endEvent"
 	}
 	return "task"
 }
 
+var taskTags = map[int]string{
+	NodeTypeServiceTask:      "serviceTask",
+	NodeTypeUserTask:         "userTask",
+	NodeTypeReceiveTask:      "receiveTask",
+	NodeTypeBusinessRuleTask: "businessRuleTask",
+	NodeTypeScriptTask:       "scriptTask",
+	NodeTypeSendTask:         "sendTask",
+	NodeTypeManualTask:       "manualTask",
+	NodeTypeUndefinedTask:    "task",
+}
+
 func isData(n INode) bool {
 	node, ok := n.(*Node)
 	return ok && (node.t == NodeTypeDataObject || node.t == NodeTypeDataStore)
+}
+
+func isActivity(n INode) bool {
+	node, ok := n.(*Node)
+	return ok && !isData(n) && !isGateway(n) && node.t != NodeTypeCatchEvent && node.t != NodeTypeThrowEvent
 }
 
 func isGateway(n INode) bool {
@@ -481,8 +564,8 @@ func label(s string) string {
 	return s
 }
 
-// newId returns a unique and valid XML id close to s.
-func (g *generator) newId(s string) string {
+// xmlId returns a valid XML id close to s.
+func xmlId(s string) string {
 	id := strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.' {
 			return r
@@ -492,6 +575,12 @@ func (g *generator) newId(s string) string {
 	if id == "" || id[0] >= '0' && id[0] <= '9' || id[0] == '-' || id[0] == '.' {
 		id = "_" + id
 	}
+	return id
+}
+
+// newId returns a unique and valid XML id close to s.
+func (g *generator) newId(s string) string {
+	id := xmlId(s)
 	unique := id
 	for i := 2; g.used[unique]; i++ {
 		unique = fmt.Sprintf("%s_%d", id, i)

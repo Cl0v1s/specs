@@ -12,7 +12,7 @@ The same file serves two purposes:
 Requirements: Go 1.25.3 or later. [SWI-Prolog](https://www.swi-prolog.org/) (`swipl`) is optional, for interactive queries.
 
 ```sh
-go get bdx.town/specs
+go get github.com/Cl0v1s/specs
 ```
 
 ```go
@@ -22,7 +22,7 @@ import (
 	"log"
 	"os"
 
-	"bdx.town/specs"
+	"github.com/Cl0v1s/specs"
 )
 
 func main() {
@@ -88,15 +88,52 @@ Facts of the same predicate must be next to each other. To spread them over the 
 | `memberOf(container, x)` | a pool contains lanes, a lane contains nodes |
 | `link(source, target, 'label')` | an arrow between two elements; the label is mandatory, use `''` when there is none |
 | `node(x)` | a node without a precise type |
-| `task(x)`, `subprocess(x)`, `callActivity(x)`, `eventSubprocess(x)`, `transaction(x)` | activities |
+| `task(x)` | a task without a precise kind |
+| `service_task(x)`, `user_task(x)`, `receive_task(x)`, `business_rule_task(x)`, `script_task(x)`, `send_task(x)`, `manual_task(x)`, `undefined_task(x)` | tasks of a given kind |
+| `subprocess(x)`, `callActivity(x)`, `eventSubprocess(x)`, `transaction(x)` | other activities |
 | `xor(x)`, `or(x)`, `and(x)` | exclusive, inclusive and parallel gateways |
 | `catchEvent(x)`, `throwEvent(x)` | events received and emitted |
+| `eventType(event, type)`, `eventType(event, type, detail)` | what triggers an event, see below |
+| `attachedTo(event, activity)` | a boundary event: a catch event on the border of an activity |
+| `nonInterrupting(event)` | the activity goes on when the boundary event occurs |
+| `compensates(handler, activity)` | `handler` undoes the work of `activity` |
+| `calls(callActivity, process)` | the called process: a pool of the diagram, or the id of a process defined elsewhere |
 | `dataObject(x)`, `dataStore(x)` | temporary and persistent data |
+
+Any other fact, such as `order(o1).`, is not drawn but can be queried.
 
 Part of the diagram is deduced from the links:
 
-- a `node` or a `task` with no incoming link becomes a start event, and one with no outgoing link becomes an end event, unless it is linked to data;
+- a `node` or a `task` with no incoming link becomes a start event, and one with no outgoing link becomes an end event, unless it is linked to data. Tasks of a given kind always stay tasks;
 - a link is a sequence flow within a pool, a message flow between two pools, and an association when it involves data.
+
+### Events
+
+| Type | Detail | Where |
+| --- | --- | --- |
+| `message`, `signal` | name | anywhere |
+| `timer` | ISO 8601 duration (`'PT15M'`), date or cycle | start, catch, boundary |
+| `conditional` | condition | start, catch, boundary |
+| `escalation` | name | throw, end, boundary |
+| `compensation` | activity to compensate | throw, end, boundary |
+| `error` | name | end, boundary |
+| `terminate` | | end |
+| `cancel` | | boundary of a transaction |
+
+```prolog
+% the payment is interrupted after 15 minutes
+user_task(pay).
+catchEvent(too_late).
+attachedTo(too_late, pay).
+eventType(too_late, timer, 'PT15M').
+link(too_late, payment_failed, '').
+
+% and refunded if it has to be undone
+service_task(refund).
+compensates(refund, pay).
+```
+
+A boundary event is placed in the lane of its activity. A compensation handler has no link: the boundary event that leads to it is added to the diagram when it is not in the facts.
 
 The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 
@@ -111,6 +148,10 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 | `pool_member_not_lane`, `lane_member_not_node`, `node_with_members`, `several_parents` | invalid nesting |
 | `link_on_lane`, `sequence_on_pool`, `message_on_gateway` | link that BPMN does not allow |
 | `bad_data_link`, `catch_event_reads_data`, `throw_event_writes_data` | invalid use of data |
+| `unknown_event_type`, `bad_event_type` | unknown type, or not allowed for this event |
+| `bad_attachment`, `boundary_without_type`, `sequence_to_boundary`, `bad_non_interrupting` | invalid boundary event |
+| `bad_compensation`, `compensation_in_flow` | invalid compensation |
+| `bad_call` | call from something else than a call activity, or to several processes |
 | `business_rule_unapplied` | business rule that no task applies |
 
 ## Querying the model
@@ -151,6 +192,7 @@ The file can also contain rules, such as the condition of a gateway. They are no
 | File | Content |
 | --- | --- |
 | `examples/simple.pl` | an order that is checked, then shipped or refused |
+| `examples/events.pl` | an online booking: kinds of tasks, timers, errors, compensation and calls |
 | `examples/facts.pl` | this project described by itself: its diagram and the formal definition of each step (in French) |
 | `examples/invalid.pl` | an invalid diagram that triggers every error |
 
@@ -171,6 +213,7 @@ Generate:    facts ──> Interpreter ──> lexer ──> parser ──> bpmn
 | `parser/` | builds the facts, rules, directives and comments |
 | `bpmn/bpmn.go` | converts the facts into a graph and checks the references |
 | `bpmn/xml.go` | generates the BPMN 2.0 document |
+| `bpmn/events.go` | event types, boundary events, compensation and calls |
 | `bpmn/layout.go` | places the elements: columns follow the flow, each lane has at least one row |
 
 The same facts always produce the same XML.
@@ -181,7 +224,6 @@ go test ./...
 
 ## Limitations
 
-- Task kinds (`user_task`, `service_task`...) are all drawn as generic tasks.
-- `eventType`, `attachedTo`, `nonInterrupting`, `compensates` and `calls` are declared in `bpmn.pl`, but `Generate` does not support them: do not use them in a file you want to draw.
 - `Generate` only reads a subset of the Prolog syntax: no lists, operators or nested terms.
-- Any one-argument fact with an unknown name is drawn as a task: `order(o1).` would add a task `o1`. With more arguments, an unknown fact makes `Generate` return an error.
+- Subprocesses and transactions are drawn collapsed: their content cannot be described.
+- Link events are not supported.

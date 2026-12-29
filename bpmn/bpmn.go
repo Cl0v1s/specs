@@ -5,7 +5,7 @@ import (
 	"maps"
 	"math/rand"
 
-	"bdx.town/specs/parser"
+	"github.com/Cl0v1s/specs/parser"
 )
 
 const (
@@ -23,6 +23,19 @@ const (
 	NodeTypeThrowEvent
 	NodeTypeLink
 	NodeTypeMember
+	NodeTypeServiceTask
+	NodeTypeUserTask
+	NodeTypeReceiveTask
+	NodeTypeBusinessRuleTask
+	NodeTypeScriptTask
+	NodeTypeSendTask
+	NodeTypeManualTask
+	NodeTypeUndefinedTask
+	NodeTypeAttachment
+	NodeTypeCompensation
+	NodeTypeEventType
+	NodeTypeCall
+	NodeTypeNonInterrupting
 )
 
 const (
@@ -36,14 +49,6 @@ const (
 	EventEnd
 	EventCatch
 	EventThrow
-)
-
-const (
-	EventTypeMessage = iota
-	EventTypeTimer
-	EventTypeSignal
-	EventTypeError
-	EventTypeCompensation
 )
 
 type INode interface {
@@ -73,6 +78,24 @@ func (l *Link) Source(nodes map[string]INode) INode {
 
 func (l *Link) Target(nodes map[string]INode) INode {
 	return nodes[l.trgtId]
+}
+
+// Property states something about a single node: the type of an event, the
+// process of a call activity...
+type Property struct {
+	id     string
+	t      int
+	nodeId string
+	value  string
+	detail string
+}
+
+func (p Property) Id() string {
+	return p.id
+}
+
+func (p Property) Type() int {
+	return p.t
 }
 
 type Node struct {
@@ -175,7 +198,8 @@ func parseLinkFact(fact parser.Fact) (INode, error) {
 
 }
 
-func parseMemberOfFact(fact parser.Fact) (INode, error) {
+// parseRelationFact reads memberOf/2, attachedTo/2 and compensates/2.
+func parseRelationFact(fact parser.Fact, t int) (INode, error) {
 	if len(fact.Tail.Body) != 2 {
 		e := fmt.Errorf("Bad format: %s", fact.String())
 		return nil, e
@@ -184,7 +208,7 @@ func parseMemberOfFact(fact parser.Fact) (INode, error) {
 	srcId := fact.Tail.Body[0].Label()
 	targetId := fact.Tail.Body[1].Label()
 
-	return &Link{id: randSeq(10), t: NodeTypeMember, srcId: srcId, trgtId: targetId}, nil
+	return &Link{id: randSeq(10), t: t, srcId: srcId, trgtId: targetId}, nil
 
 }
 
@@ -201,58 +225,82 @@ func parseNodeFact(fact parser.Fact) (INode, error) {
 		return nil, e
 	}
 
-	// Map atoms to node types based on bpmn.pl predicates
 	switch head {
-	case "xor":
-		return &Node{id: id, t: NodeTypeXor}, nil
-	case "and":
-		return &Node{id: id, t: NodeTypeAnd}, nil
-	case "or":
-		return &Node{id: id, t: NodeTypeOr}, nil
-	case "task":
-		return &Node{id: id, t: NodeTypeTask}, nil
-	case "subprocess":
-		return &Node{id: id, t: NodeTypeSubprocess}, nil
-	case "callActivity":
-		return &Node{id: id, t: NodeTypeCallActivity}, nil
-	case "eventSubprocess":
-		return &Node{id: id, t: NodeTypeEventSubprocess}, nil
-	case "transaction":
-		return &Node{id: id, t: NodeTypeTransaction}, nil
-	case "dataObject":
-		return &Node{id: id, t: NodeTypeDataObject}, nil
-	case "dataStore":
-		return &Node{id: id, t: NodeTypeDataStore}, nil
-	case "catchEvent":
-		return &Node{id: id, t: NodeTypeCatchEvent}, nil
-	case "throwEvent":
-		return &Node{id: id, t: NodeTypeThrowEvent}, nil
 	case "pool":
 		return &Pool{id: id}, nil
 	case "lane":
 		return &Lane{id: id}, nil
-	default:
-		return &Node{id: id, t: NodeTypeTask}, nil
+	case "nonInterrupting":
+		return &Property{id: randSeq(10), t: NodeTypeNonInterrupting, nodeId: id}, nil
 	}
+	return &Node{id: id, t: nodeTypes[head]}, nil
+}
+
+// nodeTypes maps the predicates of bpmn.pl to node types.
+var nodeTypes = map[string]int{
+	"node":               NodeTypeTask,
+	"task":               NodeTypeTask,
+	"service_task":       NodeTypeServiceTask,
+	"user_task":          NodeTypeUserTask,
+	"receive_task":       NodeTypeReceiveTask,
+	"business_rule_task": NodeTypeBusinessRuleTask,
+	"script_task":        NodeTypeScriptTask,
+	"send_task":          NodeTypeSendTask,
+	"manual_task":        NodeTypeManualTask,
+	"undefined_task":     NodeTypeUndefinedTask,
+	"xor":                NodeTypeXor,
+	"or":                 NodeTypeOr,
+	"and":                NodeTypeAnd,
+	"subprocess":         NodeTypeSubprocess,
+	"callActivity":       NodeTypeCallActivity,
+	"eventSubprocess":    NodeTypeEventSubprocess,
+	"transaction":        NodeTypeTransaction,
+	"dataObject":         NodeTypeDataObject,
+	"dataStore":          NodeTypeDataStore,
+	"catchEvent":         NodeTypeCatchEvent,
+	"throwEvent":         NodeTypeThrowEvent,
+}
+
+// parsePropertyFact reads eventType/2, eventType/3 and calls/2.
+func parsePropertyFact(fact parser.Fact, t int, maxArgs int) (INode, error) {
+	args := fact.Tail.Body
+	if len(args) < 2 || len(args) > maxArgs {
+		return nil, fmt.Errorf("Bad format: %s", fact.String())
+	}
+	p := &Property{id: randSeq(10), t: t, nodeId: args[0].Label(), value: args[1].Label()}
+	if len(args) == 3 {
+		p.detail = args[2].Label()
+	}
+	return p, nil
 }
 
 func parse(term parser.Term) (INode, error) {
 	fact, ok := term.(parser.Fact)
-	if ok {
-		head := fact.Head.String()
-		switch head {
-		case "link":
-			return parseLinkFact(fact)
-		case "memberOf":
-			return parseMemberOfFact(fact)
-		case "applies":
-			// links a business rule to a task, nothing to draw
-			return nil, nil
-		default:
-			return parseNodeFact(fact)
-		}
+	if !ok {
+		// comments, rules and directives are not drawn
+		return nil, nil
 	}
-	// comments, rules and directives are not drawn
+	head := fact.Head.String()
+	switch head {
+	case "link":
+		return parseLinkFact(fact)
+	case "memberOf":
+		return parseRelationFact(fact, NodeTypeMember)
+	case "attachedTo":
+		return parseRelationFact(fact, NodeTypeAttachment)
+	case "compensates":
+		return parseRelationFact(fact, NodeTypeCompensation)
+	case "eventType":
+		return parsePropertyFact(fact, NodeTypeEventType, 3)
+	case "calls":
+		return parsePropertyFact(fact, NodeTypeCall, 2)
+	case "pool", "lane", "nonInterrupting":
+		return parseNodeFact(fact)
+	}
+	if _, ok := nodeTypes[head]; ok {
+		return parseNodeFact(fact)
+	}
+	// any other fact is not part of the diagram
 	return nil, nil
 }
 
@@ -266,6 +314,11 @@ func validate(nodes map[string]INode) error {
 			if link.Target(nodes) == nil {
 				return fmt.Errorf("Bad reference: %s", link.trgtId)
 			}
+		}
+
+		property, ok := v.(*Property)
+		if ok && nodes[property.nodeId] == nil {
+			return fmt.Errorf("Bad reference: %s", property.nodeId)
 		}
 
 		pool, ok := v.(*Pool)
@@ -296,6 +349,11 @@ func Build(program parser.Program) (map[string]INode, error) {
 			return nil, e
 		}
 		if n != nil {
+			// node/1 and task/1 are generic: they never replace what is
+			// already known about the node, whatever the order of the facts
+			if nodes[n.Id()] != nil && n.Type() == NodeTypeTask {
+				continue
+			}
 			nodes[n.Id()] = n
 		}
 	}

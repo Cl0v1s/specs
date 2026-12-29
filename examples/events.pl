@@ -9,6 +9,8 @@
 % Query it:  swipl bpmn.pl examples/events.pl
 % ------------------------------------------------------------------
 
+:- discontiguous catchEvent/1.
+
 % ==== who ====
 pool(customer).
 pool(agency).

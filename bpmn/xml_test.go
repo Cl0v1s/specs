@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bdx.town/specs/lexer"
-	"bdx.town/specs/parser"
+	"github.com/Cl0v1s/specs/lexer"
+	"github.com/Cl0v1s/specs/parser"
 )
 
 func generate(t *testing.T, facts string) (string, error) {

@@ -6,9 +6,9 @@ import (
 	_ "embed"
 	"fmt"
 
-	"bdx.town/specs/bpmn"
-	"bdx.town/specs/lexer"
-	"bdx.town/specs/parser"
+	"github.com/Cl0v1s/specs/bpmn"
+	"github.com/Cl0v1s/specs/lexer"
+	"github.com/Cl0v1s/specs/parser"
 	"github.com/ichiban/prolog"
 )
 

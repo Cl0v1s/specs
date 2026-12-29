@@ -1,4 +1,4 @@
-module bdx.town/specs
+module github.com/Cl0v1s/specs
 
 go 1.25.3
 

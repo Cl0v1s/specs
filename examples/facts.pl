@@ -148,7 +148,8 @@ accepte(I) :- programme(I, J), \+ car_apres(J).
 accepte(0) :- \+ car_apres(0).
 
 /* ==== convertir_termes (bpmn.go, Build) ====
-   type de chaque noeud, une tache par defaut */
+   type de chaque noeud, une tache par defaut ; les faits hors du
+   vocabulaire de bpmn.pl sont ignores */
 task(convertir_termes).
 dataObject(noeuds).
 memberOf(bpmn, convertir_termes).
@@ -170,7 +171,8 @@ noeud(X, dataObject) :- dataObject(X).
 noeud(X, dataStore) :- dataStore(X).
 noeud(X, catchEvent) :- catchEvent(X).
 noeud(X, throwEvent) :- throwEvent(X).
-noeud(X, task) :- task(X).
+noeud(X, T) :- task_kind(X, T).
+noeud(X, task) :- task(X), generic(X).
 type_connu(X) :- noeud(X, _).
 noeud_simple(X) :- node(X), \+ type_connu(X).
 
@@ -222,23 +224,21 @@ memberOf(bpmn, construire_document).
 link(construire_document, liens_representables, '').
 
 realise(construire_document, X, B) :- balise(X, B).
-entrant(X) :- flow(_, X, sequence).
-sortant(X) :- flow(X, _, sequence).
-lie_donnee(X) :- data_link(X, _).
-lie_donnee(X) :- data_link(_, X).
-premier(X) :- sortant(X), \+ entrant(X).
-dernier(X) :- entrant(X), \+ sortant(X).
-generique(X) :- task(X).
-generique(X) :- noeud_simple(X).
-evenement(X, startEvent) :- generique(X), premier(X), \+ lie_donnee(X).
-evenement(X, endEvent) :- generique(X), dernier(X), \+ lie_donnee(X).
-evenement(X, startEvent) :- catchEvent(X), premier(X).
-evenement(X, endEvent) :- throwEvent(X), dernier(X).
-est_evenement(X) :- evenement(X, _).
-balise(X, B) :- evenement(X, B).
-balise(X, task) :- generique(X), \+ est_evenement(X).
-balise(X, intermediateCatchEvent) :- catchEvent(X), \+ est_evenement(X).
-balise(X, intermediateThrowEvent) :- throwEvent(X), \+ est_evenement(X).
+est_evenement(X) :- event_position(X, _).
+balise(X, startEvent) :- event_position(X, start).
+balise(X, endEvent) :- event_position(X, end).
+balise(X, intermediateCatchEvent) :- event_position(X, catch).
+balise(X, intermediateThrowEvent) :- event_position(X, throw).
+balise(X, boundaryEvent) :- event_position(X, boundary).
+balise(X, task) :- generic(X), \+ est_evenement(X).
+balise(X, task) :- undefined_task(X).
+balise(X, serviceTask) :- service_task(X).
+balise(X, userTask) :- user_task(X).
+balise(X, receiveTask) :- receive_task(X).
+balise(X, businessRuleTask) :- business_rule_task(X).
+balise(X, scriptTask) :- script_task(X).
+balise(X, sendTask) :- send_task(X).
+balise(X, manualTask) :- manual_task(X).
 balise(X, exclusiveGateway) :- xor(X).
 balise(X, inclusiveGateway) :- or(X).
 balise(X, parallelGateway) :- and(X).
@@ -309,6 +309,6 @@ memberOf(api, erreur).
 /* ==== deroulement du processus ====
    execute(X) : l'etape X est atteinte, un xor ne suit que la branche
    dont la condition est vraie */
-execute(X) :- evenement(X, startEvent).
+execute(X) :- event_position(X, start).
 execute(Y) :- execute(X), \+ xor(X), flow(X, Y, sequence).
 execute(Y) :- execute(X), xor(X), condition(X, B), link(X, Y, B).
