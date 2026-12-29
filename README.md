@@ -1,0 +1,187 @@
+# specs
+
+`specs` is a Go library that turns the description of a process, written as Prolog facts, into a [BPMN 2.0](https://camunda.com/bpmn/reference/) diagram.
+
+The same file serves two purposes:
+
+- **drawing** the process: the library checks the facts, then generates the BPMN XML, layout included;
+- **querying** the process: from Go or with SWI-Prolog, you can ask the model questions (what can be reached from this step? which branch is taken in this case?).
+
+## Quick start
+
+Requirements: Go 1.25.3 or later. [SWI-Prolog](https://www.swi-prolog.org/) (`swipl`) is optional, for interactive queries.
+
+```sh
+go get bdx.town/specs
+```
+
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"bdx.town/specs"
+)
+
+func main() {
+	facts, err := os.ReadFile("process.pl")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// check the facts and draw the diagram
+	xml, err := specs.Generate(string(facts))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile("process.bpmn", []byte(xml), 0o644); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Open the result with a BPMN editor such as [bpmn.io](https://demo.bpmn.io) or Camunda Modeler.
+
+## API
+
+Both functions take the content of the file, not its path.
+
+| Function | Role |
+| --- | --- |
+| `Interpreter(facts string) (*prolog.Interpreter, error)` | validates the facts and returns an [ichiban/prolog](https://github.com/ichiban/prolog) interpreter loaded with them and `bpmn.pl`, ready to be queried |
+| `Generate(facts string) (string, error)` | validates the facts and returns the BPMN 2.0 XML |
+
+Good to know:
+
+- invalid facts, unsupported syntax and undeclared elements are all returned as errors;
+- `bpmn.pl` is embedded in the library: there is no file to copy;
+- the comments, rules and directives of the file are not drawn.
+
+## Describing a process
+
+```prolog
+% who
+pool(shop).
+lane(sales).
+
+% steps
+node(order_received).
+task(check_order).
+node(done).
+memberOf(shop, sales).
+memberOf(sales, order_received).
+memberOf(sales, check_order).
+memberOf(sales, done).
+
+% flow
+link(order_received, check_order, '').
+link(check_order, done, 'ok').
+```
+
+Facts of the same predicate must be next to each other. To spread them over the file, declare it at the top: `:- discontiguous memberOf/2, link/3.`
+
+| Fact | Meaning |
+| --- | --- |
+| `pool(x)`, `lane(x)` | a participant, and a subdivision of a participant |
+| `memberOf(container, x)` | a pool contains lanes, a lane contains nodes |
+| `link(source, target, 'label')` | an arrow between two elements; the label is mandatory, use `''` when there is none |
+| `node(x)` | a node without a precise type |
+| `task(x)`, `subprocess(x)`, `callActivity(x)`, `eventSubprocess(x)`, `transaction(x)` | activities |
+| `xor(x)`, `or(x)`, `and(x)` | exclusive, inclusive and parallel gateways |
+| `catchEvent(x)`, `throwEvent(x)` | events received and emitted |
+| `dataObject(x)`, `dataStore(x)` | temporary and persistent data |
+
+Part of the diagram is deduced from the links:
+
+- a `node` or a `task` with no incoming link becomes a start event, and one with no outgoing link becomes an end event, unless it is linked to data;
+- a link is a sequence flow within a pool, a message flow between two pools, and an association when it involves data.
+
+The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
+
+## Validation
+
+`Interpreter` and `Generate` both look for solutions to `error(Kind, X)`, defined in `bpmn.pl`. If there are any, they return an error that lists them all.
+
+| Errors | Cause |
+| --- | --- |
+| `bad_format`, `unknown_reference` | wrong number of arguments, undeclared element |
+| `not_reachable` | node without any link |
+| `pool_member_not_lane`, `lane_member_not_node`, `node_with_members`, `several_parents` | invalid nesting |
+| `link_on_lane`, `sequence_on_pool`, `message_on_gateway` | link that BPMN does not allow |
+| `bad_data_link`, `catch_event_reads_data`, `throw_event_writes_data` | invalid use of data |
+| `business_rule_unapplied` | business rule that no task applies |
+
+## Querying the model
+
+From Go, with the interpreter returned by `Interpreter`:
+
+```go
+solutions, err := interpreter.Query(`startEvent(X).`)
+if err != nil {
+	log.Fatal(err)
+}
+defer solutions.Close()
+for solutions.Next() {
+	var s struct{ X string }
+	if err := solutions.Scan(&s); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(s.X)
+}
+```
+
+This interpreter ignores `table` directives, so a recursive query such as `reachable/2` may not terminate when the diagram contains a loop. Use SWI-Prolog for those:
+
+```sh
+swipl bpmn.pl examples/simple.pl
+```
+
+```prolog
+?- error(Kind, X).                % the errors of the diagram
+?- reachable(order_received, X).  % everything that follows order_received
+?- startEvent(X).                 % the starting points
+```
+
+The file can also contain rules, such as the condition of a gateway. They are not drawn, but they can be queried: see the end of [`examples/simple.pl`](examples/simple.pl).
+
+## Examples
+
+| File | Content |
+| --- | --- |
+| `examples/simple.pl` | an order that is checked, then shipped or refused |
+| `examples/facts.pl` | this project described by itself: its diagram and the formal definition of each step (in French) |
+| `examples/invalid.pl` | an invalid diagram that triggers every error |
+
+## How it works
+
+```
+Interpreter: facts + bpmn.pl ──> error(Kind, X) ──> interpreter, or an error
+
+Generate:    facts ──> Interpreter ──> lexer ──> parser ──> bpmn.Build ──> bpmn.GenerateXML ──> XML
+                                       tokens    terms      graph          XML + layout
+```
+
+| Path | Role |
+| --- | --- |
+| `specs.go` | public API: `Interpreter` and `Generate` |
+| `bpmn.pl` | BPMN vocabulary and validity rules |
+| `lexer/` | splits the text into tokens |
+| `parser/` | builds the facts, rules, directives and comments |
+| `bpmn/bpmn.go` | converts the facts into a graph and checks the references |
+| `bpmn/xml.go` | generates the BPMN 2.0 document |
+| `bpmn/layout.go` | places the elements: columns follow the flow, each lane has at least one row |
+
+The same facts always produce the same XML.
+
+```sh
+go test ./...
+```
+
+## Limitations
+
+- Task kinds (`user_task`, `service_task`...) are all drawn as generic tasks.
+- `eventType`, `attachedTo`, `nonInterrupting`, `compensates` and `calls` are declared in `bpmn.pl`, but `Generate` does not support them: do not use them in a file you want to draw.
+- `Generate` only reads a subset of the Prolog syntax: no lists, operators or nested terms.
+- Any one-argument fact with an unknown name is drawn as a task: `order(o1).` would add a task `o1`. With more arguments, an unknown fact makes `Generate` return an error.
