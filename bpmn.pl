@@ -56,8 +56,11 @@
 % multifile: other files may add clauses instead of replacing these
 :- multifile node/1, activity/1, task/1.
 % applies(Rule, Task): links a business rule to the business rule task using it
-% business_rule(Rule, X): X complies with Rule
-:- dynamic applies/2, business_rule/2.
+% business_rule(Rule, X, Description): X complies with Rule. Description tells
+% the intent of the rule in natural language
+:- dynamic applies/2, business_rule/3.
+% a rule without description, declared only to be reported by error/2
+:- dynamic business_rule/2.
 
 % ==== position in the flow ====
 % deduced from the links, no fact is needed
@@ -279,7 +282,7 @@ raising_position(end).
 % A diagram is valid when error(Kind, X) has no answer.
 
 % a business rule that no task applies
-error(business_rule_unapplied, R) :- business_rule(R, _), \+ applies(R, _).
+error(business_rule_unapplied, R) :- business_rule(R, _, _), \+ applies(R, _).
 % a node without any link, compensation aside: it is not part of the flow
 error(not_reachable, X) :- node(X), \+ link(X, _, _), \+ link(_, X, _), \+ for_compensation(X).
 for_compensation(X) :- compensates(X, _).
@@ -290,6 +293,8 @@ error(bad_format, X) :- link(X).
 error(bad_format, X) :- link(X, _, _, _).
 error(bad_format, X) :- memberOf(X).
 error(bad_format, X) :- memberOf(X, _, _).
+% a business rule without description, even when nothing complies with it
+error(bad_format, R) :- clause(business_rule(R, _), _).
 
 % a relation mentions an element that is not declared
 error(unknown_reference, X) :- mentioned(X), \+ exists(X).

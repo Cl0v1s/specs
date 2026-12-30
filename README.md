@@ -100,6 +100,19 @@ Facts of the same predicate must be next to each other. To spread them over the 
 | `calls(callActivity, process)` | the called process: a pool of the diagram, or the id of a process defined elsewhere |
 | `dataObject(x)`, `dataStore(x)` | temporary and persistent data |
 
+A business rule is described by a rule and a fact, which are not drawn but can be queried:
+
+| Predicate | Meaning |
+| --- | --- |
+| `business_rule(rule, X, 'description')` | `X` complies with the rule; the description tells the intent of the rule in natural language, it is mandatory |
+| `applies(rule, task)` | the `business_rule_task` that applies the rule |
+
+```prolog
+applies(order_can_ship, check_order).
+business_rule(order_can_ship, O, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.') :-
+  order(O), paid(O), in_stock(O).
+```
+
 Any other fact, such as `order(o1).`, is not drawn but can be queried.
 
 Part of the diagram is deduced from the links:
@@ -143,7 +156,7 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 
 | Errors | Cause |
 | --- | --- |
-| `bad_format`, `unknown_reference` | wrong number of arguments, undeclared element |
+| `bad_format`, `unknown_reference` | wrong number of arguments (a business rule without description included), undeclared element |
 | `not_reachable` | node without any link |
 | `pool_member_not_lane`, `lane_member_not_node`, `node_with_members`, `several_parents` | invalid nesting |
 | `link_on_lane`, `sequence_on_pool`, `message_on_gateway` | link that BPMN does not allow |
