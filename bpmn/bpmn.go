@@ -62,6 +62,7 @@ type Link struct {
 	srcId  string
 	trgtId string
 	attr   string
+	order  int // rank of the fact
 }
 
 func (l Link) Id() string {
@@ -99,8 +100,9 @@ func (p Property) Type() int {
 }
 
 type Node struct {
-	id string
-	t  int
+	id    string
+	t     int
+	order int // rank of the first fact about it
 }
 
 func (n Node) Id() string {
@@ -112,8 +114,9 @@ func (n Node) Type() int {
 }
 
 type Pool struct {
-	id string
-	t  int
+	id    string
+	t     int
+	order int
 }
 
 func (p Pool) Id() string {
@@ -142,8 +145,9 @@ func (p *Pool) Children(nodes map[string]INode) ([]*Lane, error) {
 }
 
 type Lane struct {
-	id string
-	t  int
+	id    string
+	t     int
+	order int
 }
 
 func (l Lane) Id() string {
@@ -354,6 +358,10 @@ func Build(program parser.Program) (map[string]INode, error) {
 			if nodes[n.Id()] != nil && n.Type() == NodeTypeTask {
 				continue
 			}
+			setOrder(n, i)
+			if known := nodes[n.Id()]; known != nil {
+				setOrder(n, orderOf(known))
+			}
 			nodes[n.Id()] = n
 		}
 	}
@@ -362,4 +370,32 @@ func Build(program parser.Program) (map[string]INode, error) {
 		return nil, e
 	}
 	return nodes, nil
+}
+
+// orderOf is the rank of the fact that declares n: the diagram follows it.
+func orderOf(n INode) int {
+	switch n := n.(type) {
+	case *Pool:
+		return n.order
+	case *Lane:
+		return n.order
+	case *Node:
+		return n.order
+	case *Link:
+		return n.order
+	}
+	return 0
+}
+
+func setOrder(n INode, order int) {
+	switch n := n.(type) {
+	case *Pool:
+		n.order = order
+	case *Lane:
+		n.order = order
+	case *Node:
+		n.order = order
+	case *Link:
+		n.order = order
+	}
 }

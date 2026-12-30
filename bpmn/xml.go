@@ -140,12 +140,19 @@ type xmlShape struct {
 	BpmnElement  string `xml:"bpmnElement,attr"`
 	IsHorizontal bool   `xml:"isHorizontal,attr,omitempty"`
 	Bounds       bounds `xml:"dc:Bounds"`
+	Label        *xmlLabel
 }
 
 type xmlEdge struct {
 	Id          string  `xml:"id,attr"`
 	BpmnElement string  `xml:"bpmnElement,attr"`
 	Waypoints   []point `xml:"di:waypoint"`
+	Label       *xmlLabel
+}
+
+type xmlLabel struct {
+	XMLName xml.Name `xml:"bpmndi:BPMNLabel"`
+	Bounds  bounds   `xml:"dc:Bounds"`
 }
 
 type bounds struct {
@@ -168,7 +175,7 @@ type process struct {
 	id    string
 	pool  *Pool
 	lanes []*Lane
-	nodes []*Node // sorted by id
+	nodes []*Node // in the order of the facts
 }
 
 type generator struct {
@@ -219,7 +226,11 @@ func (g *generator) collect() error {
 	type linkKey struct{ src, trgt, attr string }
 	seen := map[linkKey]bool{}
 
-	for _, key := range slices.Sorted(maps.Keys(g.nodes)) {
+	// The diagram follows the order of the facts
+	byFact := func(a, b string) int {
+		return cmp.Or(cmp.Compare(orderOf(g.nodes[a]), orderOf(g.nodes[b])), cmp.Compare(a, b))
+	}
+	for _, key := range slices.SortedFunc(maps.Keys(g.nodes), byFact) {
 		switch n := g.nodes[key].(type) {
 		case *Pool:
 			pools = append(pools, n)
@@ -249,10 +260,6 @@ func (g *generator) collect() error {
 		}
 		g.ids[key] = g.newId(label(key))
 	}
-	// Link ids are random: sort on the content to keep the output stable
-	slices.SortFunc(g.links, func(a, b *Link) int {
-		return cmp.Or(cmp.Compare(a.srcId, b.srcId), cmp.Compare(a.trgtId, b.trgtId), cmp.Compare(a.attr, b.attr))
-	})
 
 	poolOf := map[string]*process{}
 	for _, pool := range pools {
