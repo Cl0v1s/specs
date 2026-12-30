@@ -38,13 +38,15 @@ link(can_ship, order_refused, 'no').
 link(ship_order, order_shipped, '').
 
 % ==== business rule ====
-% An order can be shipped if it is paid and in stock.
+% business_rule(Rule, X, Description): X complies with Rule, Description tells why
+% the rule exists
 applies(order_can_ship, check_order).
-business_rule(order_can_ship, O) :- order(O), paid(O), in_stock(O).
+business_rule(order_can_ship, O, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.') :-
+  order(O), paid(O), in_stock(O).
 
 % condition(Gateway, Order, Branch): the branch taken for an order
-condition(can_ship, O, yes) :- business_rule(order_can_ship, O).
-condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O).
+condition(can_ship, O, yes) :- business_rule(order_can_ship, O, _).
+condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O, _).
 
 % The orders are not part of the diagram. Facts such as order(o1) can be stated
 % in this file, they are not drawn, or added when querying:
