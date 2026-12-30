@@ -120,6 +120,8 @@ Part of the diagram is deduced from the links:
 - a `node` or a `task` with no incoming link becomes a start event, and one with no outgoing link becomes an end event, unless it is linked to data. Tasks of a given kind always stay tasks;
 - a link is a sequence flow within a pool, a message flow between two pools, and an association when it involves data.
 
+The drawing follows the order of the facts: pools and lanes from top to bottom, and the first branch of a gateway on the same row. Quote the names to get readable labels: `service_task('Check the order').`
+
 ### Events
 
 | Type | Detail | Where |
@@ -227,7 +229,9 @@ Generate:    facts ──> Interpreter ──> lexer ──> parser ──> bpmn
 | `bpmn/bpmn.go` | converts the facts into a graph and checks the references |
 | `bpmn/xml.go` | generates the BPMN 2.0 document |
 | `bpmn/events.go` | event types, boundary events, compensation and calls |
-| `bpmn/layout.go` | places the elements: columns follow the flow, each lane has at least one row |
+| `bpmn/layout.go` | places the elements: columns follow the flow, each lane has at least one row, data is next to the task that uses it |
+| `bpmn/route.go` | draws the links around the elements |
+| `bpmn/labels.go` | places the labels where they hide the least |
 
 The same facts always produce the same XML.
 

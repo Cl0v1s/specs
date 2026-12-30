@@ -12,28 +12,33 @@ const (
 	poolSpacing     = 40
 	origin          = 80
 	boundarySpacing = 40 // between the events of an activity
-	trackGap        = 7  // between their links
+	boundaryRoom    = 14 // height needed below an activity, by event
 )
 
+// onGrid returns the node that has a cell of its own: a boundary event is
+// drawn on its activity.
+func (g *generator) onGrid(id string) string {
+	if host := g.events.host[id]; host != nil {
+		return host.id
+	}
+	return id
+}
+
 // columns gives each node a column on the right of its predecessors. Links
-// that close a cycle are ignored.
+// that close a cycle are ignored. Data goes in the column of a node that uses
+// it, the one that writes it if any.
 func (g *generator) columns() map[string]int {
 	next := map[string][]string{}
 	hasPrev := map[string]bool{}
-	// A boundary event is drawn on its activity: it shares its column
 	column := map[string]int{}
-	onGrid := func(id string) string {
-		if host := g.events.host[id]; host != nil {
-			return host.id
-		}
-		return id
-	}
 	addLink := func(src, trgt string) {
 		next[src] = append(next[src], trgt)
 		hasPrev[trgt] = true
 	}
 	for _, link := range g.links {
-		addLink(onGrid(link.srcId), onGrid(link.trgtId))
+		if !isData(link.Source(g.nodes)) && !isData(link.Target(g.nodes)) {
+			addLink(g.onGrid(link.srcId), g.onGrid(link.trgtId))
+		}
 	}
 	for _, c := range g.events.compensations {
 		addLink(c.activity, c.handler)
@@ -75,7 +80,96 @@ func (g *generator) columns() map[string]int {
 	for id, host := range g.events.host {
 		column[id] = column[host.id]
 	}
+	for _, p := range g.processes {
+		for _, node := range p.nodes {
+			if user := g.dataUser(node, column); user != "" {
+				column[node.id] = column[user]
+			}
+		}
+	}
 	return column
+}
+
+// dataUser returns the node next to which some data is drawn, if any.
+func (g *generator) dataUser(data *Node, column map[string]int) string {
+	if !isData(data) {
+		return ""
+	}
+	reader := ""
+	for _, link := range g.links {
+		if link.trgtId == data.id {
+			return g.onGrid(link.srcId)
+		}
+		if id := g.onGrid(link.trgtId); link.srcId == data.id && (reader == "" || column[id] < column[reader]) {
+			reader = id
+		}
+	}
+	return reader
+}
+
+// rows gives each node a row in its lane, and each lane its number of rows. A
+// node follows its predecessor on the same row when it can.
+func (g *generator) rows(column map[string]int) (map[string]int, map[*Lane]int) {
+	type cell struct {
+		p           *process
+		lane        *Lane
+		column, row int
+	}
+	taken := map[cell]bool{}
+	row := map[string]int{}
+	count := map[*Lane]int{}
+	rank := map[string]int{} // of the lanes, from top to bottom
+	place := func(p *process, node *Node, wanted int) {
+		c := cell{p, g.laneOf[node.id], column[node.id], wanted}
+		for d := 1; taken[c]; d++ {
+			if c.row = wanted - d; c.row < 0 || taken[c] {
+				c.row = wanted + d
+			}
+		}
+		taken[c] = true
+		row[node.id] = c.row
+		if c.lane != nil {
+			count[c.lane] = max(count[c.lane], c.row+1)
+		}
+	}
+	var data []*Node
+	for i, p := range g.processes {
+		nodes := slices.Clone(p.nodes)
+		slices.SortStableFunc(nodes, func(a, b *Node) int { return column[a.id] - column[b.id] })
+		for _, node := range nodes {
+			rank[node.id] = i*(len(g.nodes)+1) + slices.Index(p.lanes, g.laneOf[node.id])
+			switch {
+			case g.events.host[node.id] != nil:
+			case isData(node):
+				data = append(data, node)
+			default:
+				wanted := 0
+				for _, link := range g.links {
+					src := g.onGrid(link.srcId)
+					if g.onGrid(link.trgtId) == node.id && !isData(g.nodes[src]) && g.processOf[src] == p &&
+						g.laneOf[src] == g.laneOf[node.id] && column[src] < column[node.id] {
+						wanted = row[src]
+						break
+					}
+				}
+				place(p, node, wanted)
+			}
+		}
+	}
+	// Data goes on the side of the lane which is the closest to its user
+	for _, node := range data {
+		wanted := 0
+		if user := g.dataUser(node, column); user != "" {
+			switch {
+			case rank[user] == rank[node.id]:
+				wanted = row[user]
+			case rank[user] > rank[node.id]:
+				wanted = max(count[g.laneOf[node.id]]-1, 0)
+			}
+		}
+		place(g.processOf[node.id], node, wanted)
+	}
+	return row, count
 }
 
 func shapeSize(tag string) (int, int) {
@@ -92,19 +186,15 @@ func shapeSize(tag string) (int, int) {
 	return 100, 80
 }
 
-// diagram places every process one below the other, with a row per lane.
+// diagram places every process one below the other, with at least a row per
+// lane, then draws the links around the nodes and the labels around both.
 func (g *generator) diagram(elements map[string]*xmlElement, participants map[*process]string) xmlDiagram {
 	plane := xmlPlane{Id: g.newId("BPMNPlane")}
-	addShape := func(id string, horizontal bool, b bounds) {
-		plane.Shapes = append(plane.Shapes, xmlShape{Id: g.newId(id + "_di"), BpmnElement: id, IsHorizontal: horizontal, Bounds: b})
-	}
-
 	column := g.columns()
+	row, rowCount := g.rows(column)
 	columnCount := 1
-	for _, p := range g.processes {
-		for _, node := range p.nodes {
-			columnCount = max(columnCount, column[node.Id()]+1)
-		}
+	for _, c := range column {
+		columnCount = max(columnCount, c+1)
 	}
 	left := origin + 2*labelWidth
 	width := columnCount*cellWidth + 2*labelWidth
@@ -122,25 +212,37 @@ func (g *generator) diagram(elements map[string]*xmlElement, participants map[*p
 		}
 	}
 	if most > 0 {
-		rowHeight += 6 + 2*trackGap*most
+		rowHeight += 6 + boundaryRoom*most
 	}
 
+	c := canvas{left: left, columns: columnCount, rowHeight: rowHeight}
 	boxes := map[string]bounds{}             // by node or pool id
 	compensationBoxes := map[string]bounds{} // by activity id
-	tracks := map[bounds]track{}             // by box of boundary event
+	var named []int                          // shapes with a label outside, by index
+	addShape := func(id string, horizontal bool, b bounds) {
+		plane.Shapes = append(plane.Shapes, xmlShape{Id: g.newId(id + "_di"), BpmnElement: id, IsHorizontal: horizontal, Bounds: b})
+	}
+	addNode := func(id, tag, name string, b bounds) {
+		if !strings.HasSuffix(strings.ToLower(tag), "task") && !isExpanded(tag) && name != "" {
+			named = append(named, len(plane.Shapes))
+			c.names = append(c.names, name)
+		}
+		c.boxes = append(c.boxes, b)
+		addShape(id, false, b)
+	}
+
 	y := origin
 	for _, p := range g.processes {
 		top := y
 		var lanes, nodes []func()
-		// Nodes outside of any lane (nil) get their own row
+		// Nodes outside of any lane (nil) get their own rows
 		for _, lane := range append([]*Lane{nil}, p.lanes...) {
-			stacked := map[int]int{} // nodes by column
-			rows := 0
+			rows := rowCount[lane]
 			for _, node := range p.nodes {
 				if g.laneOf[node.Id()] != lane || g.events.host[node.Id()] != nil {
 					continue
 				}
-				el, col := elements[node.Id()], column[node.Id()]
+				el := elements[node.Id()]
 				w, h := shapeSize(el.XMLName.Local)
 				attached := slices.Clone(g.events.attached[node.Id()])
 				created := g.createdCompensation(node.Id())
@@ -154,29 +256,27 @@ func (g *generator) diagram(elements map[string]*xmlElement, participants map[*p
 					w = max(w, spacing*(n-1)+20)
 				}
 				b := bounds{
-					X:      left + col*cellWidth + (cellWidth-w)/2,
-					Y:      y + stacked[col]*rowHeight + (rowHeight-h)/2,
+					X:      left + column[node.Id()]*cellWidth + (cellWidth-w)/2,
+					Y:      y + row[node.Id()]*rowHeight + (rowHeight-h)/2,
 					Width:  w,
 					Height: h,
 				}
-				stacked[col]++
-				rows = max(rows, stacked[col])
+				rows = max(rows, row[node.Id()]+1)
 				boxes[node.Id()] = b
-				nodes = append(nodes, func() { addShape(el.Id, false, b) })
+				nodes = append(nodes, func() { addNode(el.Id, el.XMLName.Local, el.Name, b) })
 
 				for i, id := range attached {
 					// centered on the bottom border
 					eventBox := bounds{X: b.X + b.Width/2 + spacing*(2*i-len(attached)+1)/2 - 18, Y: b.Y + b.Height - 18, Width: 36, Height: 36}
-					tracks[eventBox] = track{index: i, count: len(attached)}
-					xmlId := ""
+					xmlId, name := "", ""
 					if id == "" {
 						xmlId = created.Id
 						compensationBoxes[node.Id()] = eventBox
 					} else {
-						xmlId = g.ids[id]
+						xmlId, name = g.ids[id], elements[id].Name
 						boxes[id] = eventBox
 					}
-					nodes = append(nodes, func() { addShape(xmlId, false, eventBox) })
+					nodes = append(nodes, func() { addNode(xmlId, "bpmn:boundaryEvent", name, eventBox) })
 				}
 			}
 			if lane != nil {
@@ -184,9 +284,15 @@ func (g *generator) diagram(elements map[string]*xmlElement, participants map[*p
 				b := bounds{X: origin + labelWidth, Y: y, Width: width - labelWidth, Height: rows * rowHeight}
 				lanes = append(lanes, func() { addShape(g.ids[lane.Id()], true, b) })
 			}
+			for i := range rows {
+				c.rows = append(c.rows, y+i*rowHeight)
+			}
 			y += rows * rowHeight
 		}
-		y = max(y, top+rowHeight)
+		if y == top {
+			c.rows = append(c.rows, y)
+			y += rowHeight
+		}
 		if id, ok := participants[p]; ok {
 			b := bounds{X: origin, Y: top, Width: width, Height: y - top}
 			if p.pool != nil {
@@ -201,51 +307,54 @@ func (g *generator) diagram(elements map[string]*xmlElement, participants map[*p
 		y += poolSpacing
 	}
 
+	var wires []*wire
 	for _, link := range g.links {
-		src, trgt := boxes[link.srcId], boxes[link.trgtId]
-		var waypoints []point
+		w := &wire{
+			id: g.linkIds[link], name: label(link.attr), src: link.srcId, trgt: link.trgtId,
+			from: boxes[link.srcId], to: boxes[link.trgtId],
+			gateway: isGateway(link.Source(g.nodes)), data: isData(link.Source(g.nodes)) || isData(link.Target(g.nodes)),
+		}
+		if g.events.host[link.srcId] != nil {
+			w.leave = []int{down}
+		}
 		_, srcPool := link.Source(g.nodes).(*Pool)
 		_, trgtPool := link.Target(g.nodes).(*Pool)
-		if srcPool || trgtPool {
-			waypoints = routeVertical(src, trgt, srcPool)
-		} else if g.events.host[link.srcId] != nil {
-			waypoints = routeBoundary(src, trgt, tracks[src])
-		} else {
-			waypoints = route(src, trgt, column[link.trgtId]-column[link.srcId], rowHeight)
+		switch {
+		case srcPool && trgtPool:
+			w.path = betweenPools(w.from, w.to)
+		case srcPool:
+			w.from, w.leave = poolGate(w.from, w.to)
+		case trgtPool:
+			w.to, w.arrive = poolGate(w.to, w.from)
 		}
-		id := g.linkIds[link]
-		plane.Edges = append(plane.Edges, xmlEdge{Id: g.newId(id + "_di"), BpmnElement: id, Waypoints: waypoints})
+		wires = append(wires, w)
 	}
-	for _, c := range g.events.compensations {
-		src, ok := compensationBoxes[c.activity]
+	for _, comp := range g.events.compensations {
+		from, ok := compensationBoxes[comp.activity]
 		if !ok {
-			src = boxes[c.eventId]
+			from = boxes[comp.eventId]
 		}
-		plane.Edges = append(plane.Edges, xmlEdge{Id: g.newId(c.id + "_di"), BpmnElement: c.id, Waypoints: routeBoundary(src, boxes[c.handler], tracks[src])})
+		wires = append(wires, &wire{id: comp.id, src: comp.id, trgt: comp.handler, from: from, to: boxes[comp.handler], leave: []int{down}})
+	}
+	c.route(wires)
+	shapeLabels, wireLabels := c.placeLabels(named, plane.Shapes, wires)
+	for i, shape := range named {
+		plane.Shapes[shape].Label = &xmlLabel{Bounds: shapeLabels[i]}
+	}
+	for i, w := range wires {
+		edge := xmlEdge{Id: g.newId(w.id + "_di"), BpmnElement: w.id, Waypoints: w.path}
+		if w.name != "" {
+			edge.Label = &xmlLabel{Bounds: wireLabels[i]}
+		}
+		plane.Edges = append(plane.Edges, edge)
 	}
 	return xmlDiagram{Id: g.newId("BPMNDiagram"), Plane: plane}
 }
 
-// route goes from the right of src to the left of trgt. Links that do not
-// reach the next column run below the row of src to avoid the other nodes.
-func route(src, trgt bounds, span, rowHeight int) []point {
-	start := point{src.X + src.Width, src.Y + src.Height/2}
-	end := point{trgt.X, trgt.Y + trgt.Height/2}
-	const gutter = 10
-	before := trgt.X + trgt.Width/2 - cellWidth/2 + gutter
-	if span == 1 {
-		if start.Y == end.Y {
-			return []point{start, end}
-		}
-		return []point{start, {before, start.Y}, {before, end.Y}, end}
-	}
-	after := src.X + src.Width/2 + cellWidth/2 - gutter
-	below := start.Y + rowHeight/2 - gutter/2
-	return []point{start, {after, start.Y}, {after, below}, {before, below}, {before, end.Y}, end}
+// isExpanded tells if the name of an element is written inside of it.
+func isExpanded(tag string) bool {
+	return tag == "bpmn:subProcess" || tag == "bpmn:callActivity" || tag == "bpmn:transaction"
 }
-
-// track is the rank of a boundary event among those of its activity.
-type track struct{ index, count int }
 
 // createdCompensation returns the boundary event added to an activity, if any.
 func (g *generator) createdCompensation(activity string) *xmlElement {
@@ -257,25 +366,21 @@ func (g *generator) createdCompensation(activity string) *xmlElement {
 	return nil
 }
 
-// routeBoundary goes from the bottom of a boundary event to the left of trgt.
-// Each event of an activity has its own track, so that the links stay apart.
-func routeBoundary(src, trgt bounds, t track) []point {
+// betweenPools links two pools.
+func betweenPools(src, trgt bounds) []point {
 	x := src.X + src.Width/2
-	bottom := src.Y + src.Height
-	below := bottom + trackGap*(t.count-t.index)
-	before := trgt.X + trgt.Width/2 - cellWidth/2 + 2 + min(5*t.index, 20)
-	y := trgt.Y + trgt.Height/2
-	return []point{{x, bottom}, {x, below}, {before, below}, {before, y}, {trgt.X, y}}
-}
-
-// routeVertical links a pool to a node or to another pool.
-func routeVertical(src, trgt bounds, srcPool bool) []point {
-	x := src.X + src.Width/2
-	if srcPool {
-		x = trgt.X + trgt.Width/2
-	}
 	if src.Y < trgt.Y {
 		return []point{{x, src.Y + src.Height}, {x, trgt.Y}}
 	}
 	return []point{{x, src.Y}, {x, trgt.Y + trgt.Height}}
+}
+
+// poolGate is the point of the border of a pool in front of a node, and the
+// side it is on.
+func poolGate(pool, node bounds) (bounds, []int) {
+	x := node.X + node.Width/2
+	if pool.Y < node.Y {
+		return bounds{X: x, Y: pool.Y + pool.Height}, []int{down}
+	}
+	return bounds{X: x, Y: pool.Y}, []int{up}
 }
