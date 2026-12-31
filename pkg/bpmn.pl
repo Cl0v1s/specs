@@ -56,14 +56,28 @@
 % multifile: other files may add clauses instead of replacing these
 :- multifile node/1, activity/1, task/1.
 % applies(Rule, Task): links a business rule to the business rule task using it
-% business_rule(Rule, X, Description): X complies with Rule. Description tells
-% the intent of the rule in natural language
-:- dynamic applies/2, business_rule/3.
-% documentation(Node, Text): explains a node. Not drawn, but written in the
-% BPMN document as the <documentation> of the element
+% business_rule(Rule, X, ...): X (and the other arguments) comply with Rule. The
+% number of arguments varies. documentation(Rule, Text) tells the intent of the
+% rule in natural language, it is mandatory
+:- dynamic applies/2.
+% up to 20 arguments, the name of the rule included: the Go interpreter only reads
+% the clauses of declared predicates, and reports a permission_error beyond
+:- dynamic business_rule/1, business_rule/2, business_rule/3, business_rule/4.
+:- dynamic business_rule/5, business_rule/6, business_rule/7, business_rule/8.
+:- dynamic business_rule/9, business_rule/10, business_rule/11, business_rule/12.
+:- dynamic business_rule/13, business_rule/14, business_rule/15, business_rule/16.
+:- dynamic business_rule/17, business_rule/18, business_rule/19, business_rule/20.
+% documentation(X, Text): explains a node or a business rule. The text of a node
+% is written in the BPMN document as the <documentation> of its element
 :- dynamic documentation/2.
-% a rule without description, declared only to be reported by error/2
-:- dynamic business_rule/2.
+
+% declared_rule(Rule): Rule has a clause of business_rule, whatever its number
+% of arguments. The clauses are read, not run: a rule counts even when nothing
+% complies with it
+declared_rule(R) :-
+  current_predicate(Predicate), Predicate = business_rule/N,
+  functor(Head, business_rule, N),
+  clause(Head, _), arg(1, Head, R).
 
 % ==== position in the flow ====
 % deduced from the links, no fact is needed
@@ -284,7 +298,9 @@ raising_position(end).
 % A diagram is valid when error(Kind, X) has no answer.
 
 % a business rule that no task applies
-error(business_rule_unapplied, R) :- business_rule(R, _, _), \+ applies(R, _).
+error(business_rule_unapplied, R) :- declared_rule(R), \+ applies(R, _).
+% a business rule whose intent is not told
+error(business_rule_undocumented, R) :- declared_rule(R), \+ documentation(R, _).
 % a node without any link, compensation aside: it is not part of the flow
 error(not_reachable, X) :- node(X), \+ link(X, _, _), \+ link(_, X, _), \+ for_compensation(X).
 for_compensation(X) :- compensates(X, _).
@@ -295,8 +311,6 @@ error(bad_format, X) :- link(X).
 error(bad_format, X) :- link(X, _, _, _).
 error(bad_format, X) :- memberOf(X).
 error(bad_format, X) :- memberOf(X, _, _).
-% a business rule without description, even when nothing complies with it
-error(bad_format, R) :- clause(business_rule(R, _), _).
 
 % a relation mentions an element that is not declared
 error(unknown_reference, X) :- mentioned(X), \+ exists(X).
@@ -315,8 +329,8 @@ mentioned(X) :- compensates(X, _).
 mentioned(X) :- compensates(_, X).
 mentioned(X) :- calls(X, _).
 
-% only nodes are documented
-error(documentation_without_node, X) :- documentation(X, _), \+ node(X).
+% only nodes and business rules are documented
+error(documentation_without_node, X) :- documentation(X, _), \+ node(X), \+ declared_rule(X).
 % the text is a quoted atom: not a number, a "string" nor a variable
 error(bad_documentation, X) :- documentation(X, Text), \+ atom(Text).
 

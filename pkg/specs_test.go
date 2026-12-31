@@ -114,3 +114,25 @@ documentation(X, 'The end.') :- endEvent(X).
 		t.Error("documentation of an unknown node was accepted")
 	}
 }
+
+// A business rule takes from 1 to 20 arguments, its name first.
+func TestBusinessRuleArity(t *testing.T) {
+	const base = "node(a). business_rule_task(t). link(a, t, '').\n"
+	for _, rule := range []string{
+		"business_rule(r) :- node(_).",
+		"business_rule(r, X) :- node(X).",
+		"business_rule(r, X, Y) :- link(X, Y, _).",
+		"business_rule(r, X, Y, Z) :- link(X, Y, Z).",
+		"business_rule(r, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S) :- node(A).",
+	} {
+		if _, err := Generate(base + "applies(r, t). documentation(r, 'Why.').\n" + rule); err != nil {
+			t.Errorf("%s: %v", rule, err)
+		}
+		_, err := Generate(base + rule)
+		for _, want := range []string{"business_rule_unapplied r", "business_rule_undocumented r"} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: missing %s in %v", rule, want, err)
+			}
+		}
+	}
+}

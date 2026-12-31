@@ -36,8 +36,6 @@ link(prepare, invoice, '').
 
 % ==== mistakes: format and references ====
 
-% bad_format: a business rule needs a description
-business_rule(no_description, X) :- node(X).
 
 % bad_format: a link needs a source, a target and a label
 link(prepare).
@@ -107,7 +105,8 @@ documentation(prepare, 42).
 % ==== mistakes: business rules ====
 
 % business_rule_unapplied: applies(done_by_sales, SomeTask) is missing
-business_rule(done_by_sales, X, 'Only sales deals with the customer.') :- task(X), memberOf(sales, X).
+% business_rule_undocumented: so is documentation(done_by_sales, 'Why')
+business_rule(done_by_sales, X) :- task(X), memberOf(sales, X).
 
 % ==== mistakes: events ====
 

@@ -105,12 +105,14 @@ A business rule is described by a rule and a fact, which are not drawn but can b
 
 | Predicate | Meaning |
 | --- | --- |
-| `business_rule(rule, X, 'description')` | `X` complies with the rule; the description tells the intent of the rule in natural language, it is mandatory |
+| `business_rule(rule, X, ...)` | `X` and the other arguments comply with the rule, up to 20 arguments in all |
+| `documentation(rule, 'text')` | the intent of the rule in natural language, it is mandatory |
 | `applies(rule, task)` | the `business_rule_task` that applies the rule |
 
 ```prolog
 applies(order_can_ship, check_order).
-business_rule(order_can_ship, O, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.') :-
+documentation(order_can_ship, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.').
+business_rule(order_can_ship, O) :-
   order(O), paid(O), in_stock(O).
 ```
 
@@ -159,7 +161,7 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 
 | Errors | Cause |
 | --- | --- |
-| `bad_format`, `unknown_reference` | wrong number of arguments (a business rule without description included), undeclared element |
+| `bad_format`, `unknown_reference` | wrong number of arguments, undeclared element |
 | `not_reachable` | node without any link |
 | `pool_member_not_lane`, `lane_member_not_node`, `node_with_members`, `several_parents` | invalid nesting |
 | `link_on_lane`, `sequence_on_pool`, `message_on_gateway` | link that BPMN does not allow |
@@ -168,9 +170,10 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 | `bad_attachment`, `boundary_without_type`, `sequence_to_boundary`, `bad_non_interrupting` | invalid boundary event |
 | `bad_compensation`, `compensation_in_flow` | invalid compensation |
 | `bad_call` | call from something else than a call activity, or to several processes |
-| `documentation_without_node` | documentation of something else than a node |
+| `documentation_without_node` | documentation of something else than a node or a business rule |
 | `bad_documentation` | the text of a documentation is not a quoted atom |
 | `business_rule_unapplied` | business rule that no task applies |
+| `business_rule_undocumented` | business rule without documentation |
 
 ## Querying the model
 

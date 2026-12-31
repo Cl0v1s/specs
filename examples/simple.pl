@@ -38,21 +38,43 @@ link(can_ship, order_refused, 'no').
 link(ship_order, order_shipped, '').
 
 % ==== business rule ====
-% business_rule(Rule, X, Description): X complies with Rule, Description tells why
+% business_rule(Rule, X): X complies with Rule, documentation(Rule, Text) tells why
 % the rule exists
 applies(order_can_ship, check_order).
-business_rule(order_can_ship, O, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.') :-
+documentation(order_can_ship, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.').
+business_rule(order_can_ship, O) :-
   order(O), paid(O), in_stock(O).
 
-% condition(Gateway, Order, Branch): the branch taken for an order
-condition(can_ship, O, yes) :- business_rule(order_can_ship, O, _).
-condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O, _).
+% ==== check_order ====
+% paid: the payment has been received, and not given back since
+paid(O) :- payment(O, received), \+ payment(O, refunded).
+% in stock: none of the items of the order is missing
+in_stock(O) :- order(O), \+ missing_item(O, _).
+missing_item(O, Item) :- order_line(O, Item), \+ available(Item).
 
-% The orders are not part of the diagram. Facts such as order(o1) can be stated
-% in this file, they are not drawn, or added when querying:
-%   ?- assertz(order(o1)), assertz(paid(o1)), assertz(in_stock(o1)).
-%   ?- assertz(order(o2)), assertz(paid(o2)).
+% why an order is refused
+refusal(O, unpaid) :- order(O), \+ paid(O).
+refusal(O, out_of_stock) :- missing_item(O, _).
+
+% condition(Gateway, Order, Branch): the branch taken for an order
+condition(can_ship, O, yes) :- business_rule(order_can_ship, O).
+condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O).
+
+% ==== sample data, not drawn ====
 %   ?- condition(can_ship, Order, Branch).
 %   Order = o1, Branch = yes ;
-%   Order = o2, Branch = no.
-:- dynamic order/1, paid/1, in_stock/1.
+%   Order = o2, Branch = no ;
+%   Order = o3, Branch = no.
+:- dynamic order/1, order_line/2, payment/2, available/1.
+
+order(o1).
+order(o2).
+order(o3).
+order_line(o1, chair).
+order_line(o2, table).
+order_line(o3, chair).
+order_line(o3, lamp).
+payment(o1, received).
+payment(o3, received).
+available(chair).
+available(table).
