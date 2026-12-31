@@ -4,6 +4,7 @@ package pkg
 
 import (
 	_ "embed"
+	"encoding/xml"
 	"fmt"
 	"slices"
 
@@ -26,6 +27,15 @@ dif(X, Y) :- X \== Y.
 //
 //go:embed bpmn.pl
 var vocabulary string
+
+type DeclaredRules struct {
+	Rules []DeclaredRule `xml:"DeclaredRule"`
+}
+
+type DeclaredRule struct {
+	Name string   `xml:"name,attr"`
+	Args []string `xml:"arg"`
+}
 
 // Interpreter validates the facts and returns a Prolog interpreter loaded with
 // them and with the BPMN vocabulary. The error lists every broken rule.
@@ -66,6 +76,38 @@ func Interpreter(fileContent string) (*prolog.Interpreter, error) {
 		return nil, fmt.Errorf("invalid program\n%s", errors)
 	}
 	return pr, nil
+}
+
+func getAll[T any](solutions *prolog.Solutions) ([]T, error) {
+	result := make([]T, 0)
+	for solutions.Next() {
+		var s T
+		if err := solutions.Scan(&s); err != nil {
+			return nil, err
+		}
+		result = append(result, s)
+	}
+	return result, nil
+}
+
+func BusinessRules(fileContent string) (*string, error) {
+	pr, err := Interpreter(fileContent)
+	if err != nil {
+		return nil, err
+	}
+	solutions, err := pr.Query(`declared_rule(Name, Args).`)
+	if err != nil {
+		return nil, err
+	}
+	defer solutions.Close()
+	declaredRules, err := getAll[DeclaredRule](solutions)
+	if err != nil {
+		return nil, err
+	}
+	rules := DeclaredRules{Rules: declaredRules}
+	result, err := xml.Marshal(rules)
+	r := string(result)
+	return &r, err
 }
 
 // documentation returns the texts of documentation/2 by node, whether they are

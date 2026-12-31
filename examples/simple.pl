@@ -38,34 +38,34 @@ link(can_ship, order_refused, 'no').
 link(ship_order, order_shipped, '').
 
 % ==== business rule ====
-% business_rule(Rule, X): X complies with Rule, documentation(Rule, Text) tells why
+% business_rule(Rule, X, Y): X and Y comply with Rule, documentation(Rule, Text) tells why
 % the rule exists
 applies(order_can_ship, check_order).
 documentation(order_can_ship, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.').
-business_rule(order_can_ship, O) :-
-  order(O), paid(O), in_stock(O).
+business_rule(order_can_ship, O, W) :-
+  order(O), paid(O), in_stock(O, W).
 
 % ==== check_order ====
 % paid: the payment has been received, and not given back since
 paid(O) :- payment(O, received), \+ payment(O, refunded).
-% in stock: none of the items of the order is missing
-in_stock(O) :- order(O), \+ missing_item(O, _).
-missing_item(O, Item) :- order_line(O, Item), \+ available(Item).
+% in stock: the warehouse misses none of the items of the order
+in_stock(O, W) :- order(O), warehouse(W), \+ missing_item(O, W).
+missing_item(O, W) :- order_line(O, Item), \+ stocked(W, Item).
 
 % why an order is refused
 refusal(O, unpaid) :- order(O), \+ paid(O).
-refusal(O, out_of_stock) :- missing_item(O, _).
+refusal(O, out_of_stock) :- order(O), \+ in_stock(O, _).
 
 % condition(Gateway, Order, Branch): the branch taken for an order
-condition(can_ship, O, yes) :- business_rule(order_can_ship, O).
-condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O).
+condition(can_ship, O, yes) :- business_rule(order_can_ship, O, _).
+condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O, _).
 
 % ==== sample data, not drawn ====
 %   ?- condition(can_ship, Order, Branch).
 %   Order = o1, Branch = yes ;
 %   Order = o2, Branch = no ;
 %   Order = o3, Branch = no.
-:- dynamic order/1, order_line/2, payment/2, available/1.
+:- dynamic order/1, order_line/2, payment/2, warehouse/1, stocked/2.
 
 order(o1).
 order(o2).
@@ -76,5 +76,7 @@ order_line(o3, chair).
 order_line(o3, lamp).
 payment(o1, received).
 payment(o3, received).
-available(chair).
-available(table).
+warehouse(paris).
+warehouse(lyon).
+stocked(paris, chair).
+stocked(lyon, table).

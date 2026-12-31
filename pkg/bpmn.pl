@@ -71,13 +71,13 @@
 % is written in the BPMN document as the <documentation> of its element
 :- dynamic documentation/2.
 
-% declared_rule(Rule): Rule has a clause of business_rule, whatever its number
-% of arguments. The clauses are read, not run: a rule counts even when nothing
-% complies with it
-declared_rule(R) :-
-  current_predicate(Predicate), Predicate = business_rule/N,
-  functor(Head, business_rule, N),
-  clause(Head, _), arg(1, Head, R).
+declared_rule(Name, Args) :-
+  current_predicate(P), P = business_rule/N,
+  functor(Goal, business_rule, N),
+  arg(1, Goal, Name),
+  call(Goal),
+  Goal =.. [_, _ | Args].
+
 
 % ==== position in the flow ====
 % deduced from the links, no fact is needed
@@ -297,10 +297,12 @@ raising_position(end).
 % error(Kind, X): X breaks a rule that every diagram must follow.
 % A diagram is valid when error(Kind, X) has no answer.
 
+
+
 % a business rule that no task applies
-error(business_rule_unapplied, R) :- declared_rule(R), \+ applies(R, _).
+error(business_rule_unapplied, R) :- declared_rule(R, _), \+ applies(R, _).
 % a business rule whose intent is not told
-error(business_rule_undocumented, R) :- declared_rule(R), \+ documentation(R, _).
+error(business_rule_undocumented, R) :- declared_rule(R, _), \+ documentation(R, _).
 % a node without any link, compensation aside: it is not part of the flow
 error(not_reachable, X) :- node(X), \+ link(X, _, _), \+ link(_, X, _), \+ for_compensation(X).
 for_compensation(X) :- compensates(X, _).
@@ -330,7 +332,7 @@ mentioned(X) :- compensates(_, X).
 mentioned(X) :- calls(X, _).
 
 % only nodes and business rules are documented
-error(documentation_without_node, X) :- documentation(X, _), \+ node(X), \+ declared_rule(X).
+error(documentation_without_node, X) :- documentation(X, _), \+ node(X), \+ declared_rule(X, _).
 % the text is a quoted atom: not a number, a "string" nor a variable
 error(bad_documentation, X) :- documentation(X, Text), \+ atom(Text).
 
