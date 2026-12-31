@@ -101,6 +101,8 @@ link(order_sent, invoice, '').
 
 % documentation_without_node: a pool is not a node
 documentation(shop, 'The web shop.').
+% bad_documentation: the text must be a quoted atom
+documentation(prepare, 42).
 
 % ==== mistakes: business rules ====
 

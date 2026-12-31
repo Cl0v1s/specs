@@ -317,6 +317,8 @@ mentioned(X) :- calls(X, _).
 
 % only nodes are documented
 error(documentation_without_node, X) :- documentation(X, _), \+ node(X).
+% the text is a quoted atom: not a number, a "string" nor a variable
+error(bad_documentation, X) :- documentation(X, Text), \+ atom(Text).
 
 % a pool contains only lanes
 error(pool_member_not_lane, X) :- memberOf(P, X), pool(P), \+ lane(X).

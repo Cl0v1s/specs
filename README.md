@@ -169,6 +169,7 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 | `bad_compensation`, `compensation_in_flow` | invalid compensation |
 | `bad_call` | call from something else than a call activity, or to several processes |
 | `documentation_without_node` | documentation of something else than a node |
+| `bad_documentation` | the text of a documentation is not a quoted atom |
 | `business_rule_unapplied` | business rule that no task applies |
 
 ## Querying the model

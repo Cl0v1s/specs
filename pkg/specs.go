@@ -83,7 +83,7 @@ func documentation(pr *prolog.Interpreter) (map[string][]string, error) {
 			Text string
 		}
 		if err := solutions.Scan(&s); err != nil {
-			return nil, fmt.Errorf("documentation/2: the text must be an atom: %w", err)
+			return nil, err
 		}
 		// a rule may give the same text twice
 		if !slices.Contains(result[s.X], s.Text) {
