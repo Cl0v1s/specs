@@ -1,4 +1,4 @@
-package specs
+package pkg
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 
 func readExample(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile("examples/" + name)
+	data, err := os.ReadFile("../examples/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}

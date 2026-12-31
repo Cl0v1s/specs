@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	lexer "github.com/Cl0v1s/specs/lexer"
+	lexer "github.com/Cl0v1s/specs/pkg/lexer"
 	"github.com/bzick/tokenizer"
 )
 

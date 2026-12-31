@@ -1,14 +1,14 @@
 // Package specs turns the description of a process, written as Prolog facts,
 // into a BPMN 2.0 diagram.
-package specs
+package pkg
 
 import (
 	_ "embed"
 	"fmt"
 
-	"github.com/Cl0v1s/specs/bpmn"
-	"github.com/Cl0v1s/specs/lexer"
-	"github.com/Cl0v1s/specs/parser"
+	"github.com/Cl0v1s/specs/pkg/bpmn"
+	"github.com/Cl0v1s/specs/pkg/lexer"
+	"github.com/Cl0v1s/specs/pkg/parser"
 	"github.com/ichiban/prolog"
 )
 

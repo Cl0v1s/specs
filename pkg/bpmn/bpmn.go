@@ -5,7 +5,7 @@ import (
 	"maps"
 	"math/rand"
 
-	"github.com/Cl0v1s/specs/parser"
+	"github.com/Cl0v1s/specs/pkg/parser"
 )
 
 const (

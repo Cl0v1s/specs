@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Cl0v1s/specs/lexer"
-	"github.com/Cl0v1s/specs/parser"
+	"github.com/Cl0v1s/specs/pkg/lexer"
+	"github.com/Cl0v1s/specs/pkg/parser"
 )
 
 func generate(t *testing.T, facts string) (string, error) {
