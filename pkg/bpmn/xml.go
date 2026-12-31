@@ -61,21 +61,23 @@ type xmlLane struct {
 
 type xmlElement struct {
 	XMLName          xml.Name
-	Id               string           `xml:"id,attr"`
-	Name             string           `xml:"name,attr,omitempty"`
-	TriggeredByEvent bool             `xml:"triggeredByEvent,attr,omitempty"`
-	DataObjectRef    string           `xml:"dataObjectRef,attr,omitempty"`
-	DataStoreRef     string           `xml:"dataStoreRef,attr,omitempty"`
-	CalledElement    string           `xml:"calledElement,attr,omitempty"`
-	AttachedToRef    string           `xml:"attachedToRef,attr,omitempty"`
-	CancelActivity   string           `xml:"cancelActivity,attr,omitempty"`
-	ForCompensation  bool             `xml:"isForCompensation,attr,omitempty"`
-	Incoming         []string         `xml:"bpmn:incoming"`
-	Outgoing         []string         `xml:"bpmn:outgoing"`
-	Property         *xmlProperty     `xml:"bpmn:property"`
-	DataInputs       []xmlAssociation `xml:"bpmn:dataInputAssociation"`
-	DataOutputs      []xmlAssociation `xml:"bpmn:dataOutputAssociation"`
-	EventTypes       []xmlEventType
+	Id               string `xml:"id,attr"`
+	Name             string `xml:"name,attr,omitempty"`
+	TriggeredByEvent bool   `xml:"triggeredByEvent,attr,omitempty"`
+	DataObjectRef    string `xml:"dataObjectRef,attr,omitempty"`
+	DataStoreRef     string `xml:"dataStoreRef,attr,omitempty"`
+	CalledElement    string `xml:"calledElement,attr,omitempty"`
+	AttachedToRef    string `xml:"attachedToRef,attr,omitempty"`
+	CancelActivity   string `xml:"cancelActivity,attr,omitempty"`
+	ForCompensation  bool   `xml:"isForCompensation,attr,omitempty"`
+	// first child of the element, as the schema requires
+	Documentation []string         `xml:"bpmn:documentation"`
+	Incoming      []string         `xml:"bpmn:incoming"`
+	Outgoing      []string         `xml:"bpmn:outgoing"`
+	Property      *xmlProperty     `xml:"bpmn:property"`
+	DataInputs    []xmlAssociation `xml:"bpmn:dataInputAssociation"`
+	DataOutputs   []xmlAssociation `xml:"bpmn:dataOutputAssociation"`
+	EventTypes    []xmlEventType
 }
 
 type xmlEventType struct {
@@ -188,18 +190,22 @@ type generator struct {
 	used      map[string]bool     // XML ids already taken
 	linkIds   map[*Link]string
 	events    events
+	// texts documenting the nodes, by name
+	documentation map[string][]string
 }
 
 // GenerateXML renders the nodes returned by Build as a BPMN 2.0 document,
 // diagram included. The output is the same for the same facts.
-func GenerateXML(nodes map[string]INode) ([]byte, error) {
+// documentation holds the texts documenting the nodes, by unquoted name.
+func GenerateXML(nodes map[string]INode, documentation map[string][]string) ([]byte, error) {
 	g := &generator{
-		nodes:     nodes,
-		processOf: map[string]*process{},
-		laneOf:    map[string]*Lane{},
-		ids:       map[string]string{},
-		used:      map[string]bool{},
-		linkIds:   map[*Link]string{},
+		documentation: documentation,
+		nodes:         nodes,
+		processOf:     map[string]*process{},
+		laneOf:        map[string]*Lane{},
+		ids:           map[string]string{},
+		used:          map[string]bool{},
+		linkIds:       map[*Link]string{},
 	}
 	if err := g.collectEvents(); err != nil {
 		return nil, err
@@ -348,7 +354,8 @@ func (g *generator) document() (*xmlDefinitions, error) {
 	elements := map[string]*xmlElement{}
 	for id, n := range g.nodes {
 		if node, ok := n.(*Node); ok {
-			elements[id] = &xmlElement{Id: g.ids[id], Name: label(node.Id())}
+			name := label(node.Id())
+			elements[id] = &xmlElement{Id: g.ids[id], Name: name, Documentation: g.documentation[name]}
 		}
 	}
 

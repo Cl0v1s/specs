@@ -99,6 +99,7 @@ Facts of the same predicate must be next to each other. To spread them over the 
 | `compensates(handler, activity)` | `handler` undoes the work of `activity` |
 | `calls(callActivity, process)` | the called process: a pool of the diagram, or the id of a process defined elsewhere |
 | `dataObject(x)`, `dataStore(x)` | temporary and persistent data |
+| `documentation(node, 'text')` | explains a node: not drawn, written as its BPMN `<documentation>` |
 
 A business rule is described by a rule and a fact, which are not drawn but can be queried:
 
@@ -167,6 +168,7 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 | `bad_attachment`, `boundary_without_type`, `sequence_to_boundary`, `bad_non_interrupting` | invalid boundary event |
 | `bad_compensation`, `compensation_in_flow` | invalid compensation |
 | `bad_call` | call from something else than a call activity, or to several processes |
+| `documentation_without_node` | documentation of something else than a node |
 | `business_rule_unapplied` | business rule that no task applies |
 
 ## Querying the model

@@ -97,6 +97,11 @@ throwEvent(order_sent).
 memberOf(sales, order_sent).
 link(order_sent, invoice, '').
 
+% ==== mistakes: documentation ====
+
+% documentation_without_node: a pool is not a node
+documentation(shop, 'The web shop.').
+
 % ==== mistakes: business rules ====
 
 % business_rule_unapplied: applies(done_by_sales, SomeTask) is missing

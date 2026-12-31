@@ -21,7 +21,7 @@ func generate(t *testing.T, facts string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out, err := GenerateXML(nodes)
+	out, err := GenerateXML(nodes, nil)
 	return string(out), err
 }
 

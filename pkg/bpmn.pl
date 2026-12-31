@@ -59,6 +59,9 @@
 % business_rule(Rule, X, Description): X complies with Rule. Description tells
 % the intent of the rule in natural language
 :- dynamic applies/2, business_rule/3.
+% documentation(Node, Text): explains a node. Not drawn, but written in the
+% BPMN document as the <documentation> of the element
+:- dynamic documentation/2.
 % a rule without description, declared only to be reported by error/2
 :- dynamic business_rule/2.
 
@@ -175,7 +178,6 @@ node(X) :- data(X).
 participant(X) :- pool(X).
 % Lane: a subdivision of a pool, e.g. a role, a team or a component
 participant(X) :- lane(X).
-
 
 % ==== flows ====
 % the nature of a link depends on what it connects
@@ -312,6 +314,9 @@ mentioned(X) :- nonInterrupting(X).
 mentioned(X) :- compensates(X, _).
 mentioned(X) :- compensates(_, X).
 mentioned(X) :- calls(X, _).
+
+% only nodes are documented
+error(documentation_without_node, X) :- documentation(X, _), \+ node(X).
 
 % a pool contains only lanes
 error(pool_member_not_lane, X) :- memberOf(P, X), pool(P), \+ lane(X).

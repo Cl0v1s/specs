@@ -5,6 +5,7 @@ package pkg
 import (
 	_ "embed"
 	"fmt"
+	"slices"
 
 	"github.com/Cl0v1s/specs/pkg/bpmn"
 	"github.com/Cl0v1s/specs/pkg/lexer"
@@ -67,10 +68,40 @@ func Interpreter(fileContent string) (*prolog.Interpreter, error) {
 	return pr, nil
 }
 
+// documentation returns the texts of documentation/2 by node, whether they are
+// stated by facts or deduced by rules.
+func documentation(pr *prolog.Interpreter) (map[string][]string, error) {
+	solutions, err := pr.Query(`documentation(X, Text).`)
+	if err != nil {
+		return nil, err
+	}
+	defer solutions.Close()
+	result := map[string][]string{}
+	for solutions.Next() {
+		var s struct {
+			X    string
+			Text string
+		}
+		if err := solutions.Scan(&s); err != nil {
+			return nil, fmt.Errorf("documentation/2: the text must be an atom: %w", err)
+		}
+		// a rule may give the same text twice
+		if !slices.Contains(result[s.X], s.Text) {
+			result[s.X] = append(result[s.X], s.Text)
+		}
+	}
+	return result, solutions.Err()
+}
+
 // Generate validates the facts, then renders them as a BPMN 2.0 document,
 // diagram included.
 func Generate(fileContent string) (string, error) {
-	if _, err := Interpreter(fileContent); err != nil {
+	interpreter, err := Interpreter(fileContent)
+	if err != nil {
+		return "", err
+	}
+	docs, err := documentation(interpreter)
+	if err != nil {
 		return "", err
 	}
 
@@ -89,7 +120,7 @@ func Generate(fileContent string) (string, error) {
 		return "", err
 	}
 
-	xml, err := bpmn.GenerateXML(nodes)
+	xml, err := bpmn.GenerateXML(nodes, docs)
 	if err != nil {
 		return "", err
 	}

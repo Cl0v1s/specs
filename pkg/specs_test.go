@@ -90,3 +90,27 @@ func TestEveryError(t *testing.T) {
 		}
 	}
 }
+
+// documentation/2 is written in the document, from facts and from rules.
+func TestDocumentation(t *testing.T) {
+	const facts = `node(a). node('B c').
+link(a, 'B c', '').
+documentation(a, 'It\'s the <start>.').
+documentation(X, 'The end.') :- endEvent(X).
+`
+	xml, err := Generate(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"<bpmn:documentation>It&#39;s the &lt;start&gt;.</bpmn:documentation>",
+		"<bpmn:documentation>The end.</bpmn:documentation>",
+	} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("missing %s in %s", want, xml)
+		}
+	}
+	if _, err := Generate(facts + "documentation(ghost, 'x')."); err == nil {
+		t.Error("documentation of an unknown node was accepted")
+	}
+}
