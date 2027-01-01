@@ -25,6 +25,15 @@ func main() {
 			panic(err)
 		}
 		fmt.Println(xml)
+	case "dmn":
+		if len(os.Args) < 4 {
+			panic(fmt.Errorf("usage: cmd dmn <path-to-bpmn-file.pl> <business_rule>..."))
+		}
+		xml, err := pkg.GenerateDMN(string(fileContent), os.Args[3:]...)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(xml)
 	case "query":
 		if len(os.Args) < 4 {
 			panic(fmt.Errorf("usage: cmd query <path-to-bpmn-file.pl> <query>"))

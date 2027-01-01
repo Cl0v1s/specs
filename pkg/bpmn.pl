@@ -52,7 +52,7 @@
 % terminates even when the diagram contains a loop
 :- table reachable/2.
 % discontiguous: the clauses of a predicate may be spread over the file
-:- discontiguous node/1, activity/1, task/1, error/2.
+:- discontiguous node/1, activity/1, task/1, error/2, documentation/2.
 % multifile: other files may add clauses instead of replacing these
 :- multifile node/1, activity/1, task/1.
 % applies(Rule, Task): links a business rule to the business rule task using it

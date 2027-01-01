@@ -3,7 +3,7 @@
 % Each mistake is preceded by the errors it causes.
 %
 % List the errors:  swipl bpmn.pl examples/invalid.pl
-%                   ?- error(Kind, X).
+%                   ?- error(Kind, Element).
 % In Go, specs.Generate returns them all in its error, and draws nothing.
 % ------------------------------------------------------------------
 
@@ -106,7 +106,7 @@ documentation(prepare, 42).
 
 % business_rule_unapplied: applies(done_by_sales, SomeTask) is missing
 % business_rule_undocumented: so is documentation(done_by_sales, 'Why')
-business_rule(done_by_sales, X) :- task(X), memberOf(sales, X).
+business_rule(done_by_sales, Task) :- task(Task), memberOf(sales, Task).
 
 % ==== mistakes: events ====
 

@@ -402,3 +402,27 @@ func Parse(stream *tokenizer.Stream) (program Program, err error) {
 
 	return Program{Terms: terms}, nil
 }
+
+// Args returns the arguments of a fact, as written.
+func (fact Fact) Args() []string {
+	args := make([]string, 0, len(fact.Tail.Body))
+	for _, atom := range fact.Tail.Body {
+		args = append(args, atom.label)
+	}
+	return args
+}
+
+// Fact returns what is negated.
+func (not Not) Fact() Fact {
+	return not.fact
+}
+
+// Head returns the conclusion of a rule.
+func (rule Rule) Head() Fact {
+	return rule.head
+}
+
+// Body returns the goals of a rule, each one a Fact or a Not.
+func (rule Rule) Body() []Term {
+	return rule.tail.Terms
+}

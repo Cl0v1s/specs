@@ -38,27 +38,27 @@ link(can_ship, order_refused, 'no').
 link(ship_order, order_shipped, '').
 
 % ==== business rule ====
-% business_rule(Rule, X, Y): X and Y comply with Rule, documentation(Rule, Text) tells why
+% business_rule(Rule, Order, Warehouse): Order and Warehouse comply with Rule, documentation(Rule, Text) tells why
 % the rule exists
 applies(order_can_ship, check_order).
 documentation(order_can_ship, 'Never ship an order that is unpaid or that the warehouse cannot fulfil.').
-business_rule(order_can_ship, O, W) :-
-  order(O), paid(O), in_stock(O, W).
+business_rule(order_can_ship, Order, Warehouse) :-
+  order(Order), paid(Order), in_stock(Order, Warehouse).
 
 % ==== check_order ====
 % paid: the payment has been received, and not given back since
-paid(O) :- payment(O, received), \+ payment(O, refunded).
+paid(Order) :- payment(Order, received), \+ payment(Order, refunded).
 % in stock: the warehouse misses none of the items of the order
-in_stock(O, W) :- order(O), warehouse(W), \+ missing_item(O, W).
-missing_item(O, W) :- order_line(O, Item), \+ stocked(W, Item).
+in_stock(Order, Warehouse) :- order(Order), warehouse(Warehouse), \+ missing_item(Order, Warehouse).
+missing_item(Order, Warehouse) :- order_line(Order, Item), \+ stocked(Warehouse, Item).
 
 % why an order is refused
-refusal(O, unpaid) :- order(O), \+ paid(O).
-refusal(O, out_of_stock) :- order(O), \+ in_stock(O, _).
+refusal(Order, unpaid) :- order(Order), \+ paid(Order).
+refusal(Order, out_of_stock) :- order(Order), \+ in_stock(Order, _).
 
 % condition(Gateway, Order, Branch): the branch taken for an order
-condition(can_ship, O, yes) :- business_rule(order_can_ship, O, _).
-condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O, _).
+condition(can_ship, Order, yes) :- business_rule(order_can_ship, Order, _).
+condition(can_ship, Order, no) :- order(Order), \+ business_rule(order_can_ship, Order, _).
 
 % ==== sample data, not drawn ====
 %   ?- condition(can_ship, Order, Branch).

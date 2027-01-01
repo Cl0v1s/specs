@@ -110,6 +110,10 @@ func Query(fileContent string, query string) (string, error) {
 		answers = append(answers, s)
 	}
 
+	if solutions.Err() != nil {
+		return "", err
+	}
+
 	results, err := xml.Marshal(answers)
 	if err != nil {
 		return "", err
