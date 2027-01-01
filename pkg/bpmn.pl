@@ -71,12 +71,13 @@
 % is written in the BPMN document as the <documentation> of its element
 :- dynamic documentation/2.
 
+% a rule exists as soon as it is written: its clauses are read, never run, so that
+% a process is described without sample data
 declared_rule(Name, Args) :-
   current_predicate(P), P = business_rule/N,
   functor(Goal, business_rule, N),
-  arg(1, Goal, Name),
-  call(Goal),
-  Goal =.. [_, _ | Args].
+  clause(Goal, _),
+  Goal =.. [_, Name | Args].
 
 
 % ==== position in the flow ====

@@ -110,7 +110,7 @@ func Query(fileContent string, query string) (string, error) {
 		answers = append(answers, s)
 	}
 
-	if solutions.Err() != nil {
+	if err := solutions.Err(); err != nil {
 		return "", err
 	}
 
