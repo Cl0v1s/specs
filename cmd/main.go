@@ -18,19 +18,22 @@ func main() {
 		panic(err)
 	}
 
-	if cmd == "generate" {
+	switch cmd {
+	case "generate":
 		xml, err := pkg.Generate(string(fileContent))
 		if err != nil {
 			panic(err)
 		}
-
 		fmt.Println(xml)
-	} else if cmd == "rules" {
-		xml, err := pkg.BusinessRules(string(fileContent))
+	case "query":
+		if len(os.Args) < 4 {
+			panic(fmt.Errorf("usage: cmd query <path-to-bpmn-file.pl> <query>"))
+		}
+		xml, err := pkg.Query(string(fileContent), os.Args[3])
 		if err != nil {
 			panic(err)
 		}
-		fmt.Println(*xml)
+		fmt.Println(xml)
 	}
 
 }

@@ -70,12 +70,15 @@ condition(can_ship, O, no) :- order(O), \+ business_rule(order_can_ship, O, _).
 order(o1).
 order(o2).
 order(o3).
+order(o4).
 order_line(o1, chair).
 order_line(o2, table).
 order_line(o3, chair).
 order_line(o3, lamp).
+order_line(o4, chair).
 payment(o1, received).
 payment(o3, received).
+payment(o4, received).
 warehouse(paris).
 warehouse(lyon).
 stocked(paris, chair).

@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/xml"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/Cl0v1s/specs/pkg/bpmn"
@@ -28,13 +29,24 @@ dif(X, Y) :- X \== Y.
 //go:embed bpmn.pl
 var vocabulary string
 
-type DeclaredRules struct {
-	Rules []DeclaredRule `xml:"DeclaredRule"`
+type Answers struct {
+	Answers []Answer `xml:"Answer"`
 }
 
-type DeclaredRule struct {
-	Name string   `xml:"name,attr"`
-	Args []string `xml:"arg"`
+type Answer map[string]prolog.TermString
+
+func (a Answer) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type binding struct {
+		Name  string `xml:"name,attr"`
+		Value string `xml:",chardata"`
+	}
+	var out struct {
+		Vars []binding `xml:"var"`
+	}
+	for _, name := range slices.Sorted(maps.Keys(a)) {
+		out.Vars = append(out.Vars, binding{name, string(a[name])})
+	}
+	return e.EncodeElement(out, start)
 }
 
 // Interpreter validates the facts and returns a Prolog interpreter loaded with
@@ -78,36 +90,32 @@ func Interpreter(fileContent string) (*prolog.Interpreter, error) {
 	return pr, nil
 }
 
-func getAll[T any](solutions *prolog.Solutions) ([]T, error) {
-	result := make([]T, 0)
-	for solutions.Next() {
-		var s T
-		if err := solutions.Scan(&s); err != nil {
-			return nil, err
-		}
-		result = append(result, s)
-	}
-	return result, nil
-}
-
-func BusinessRules(fileContent string) (*string, error) {
+func Query(fileContent string, query string) (string, error) {
 	pr, err := Interpreter(fileContent)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	solutions, err := pr.Query(`declared_rule(Name, Args).`)
+	solutions, err := pr.Query(query)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer solutions.Close()
-	declaredRules, err := getAll[DeclaredRule](solutions)
-	if err != nil {
-		return nil, err
+
+	answers := make([]Answer, 0)
+	for solutions.Next() {
+		s := make(Answer)
+		if err := solutions.Scan(&s); err != nil {
+			return "", err
+		}
+		answers = append(answers, s)
 	}
-	rules := DeclaredRules{Rules: declaredRules}
-	result, err := xml.Marshal(rules)
-	r := string(result)
-	return &r, err
+
+	results, err := xml.Marshal(answers)
+	if err != nil {
+		return "", err
+	}
+
+	return string(results), nil
 }
 
 // documentation returns the texts of documentation/2 by node, whether they are
