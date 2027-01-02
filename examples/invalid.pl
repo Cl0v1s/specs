@@ -143,3 +143,9 @@ link(prepare, undo_prepare, '').
 
 % bad_call: a task is not a call activity
 calls(prepare, preparation).
+
+% A bmn file cant contain io side-effects 
+fact_with_open(File, Content) :-         
+    open(File, read, Stream),
+    read_stream(Stream, Content),
+    close(Stream).

@@ -3,7 +3,7 @@
 package pkg
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/xml"
 	"fmt"
 	"maps"
@@ -13,6 +13,7 @@ import (
 	"github.com/Cl0v1s/specs/pkg/lexer"
 	"github.com/Cl0v1s/specs/pkg/parser"
 	"github.com/ichiban/prolog"
+	"github.com/ichiban/prolog/engine"
 )
 
 // prelude defines what bpmn.pl needs and the Go interpreter lacks.
@@ -54,6 +55,7 @@ func (a Answer) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 func Interpreter(fileContent string) (*prolog.Interpreter, error) {
 	// check if prolog program is valid
 	pr := prolog.New(nil, nil)
+	sandbox(pr)
 	err := pr.Exec(prelude)
 	if err != nil {
 		return nil, err
@@ -179,4 +181,19 @@ func Generate(fileContent string) (string, error) {
 		return "", err
 	}
 	return string(xml), nil
+}
+
+// sandbox replaces the predicates reaching the system: a process only describes.
+func sandbox(pr *prolog.Interpreter) {
+	// no file to consult nor to include
+	pr.FS = embed.FS{}
+	denied := func(env *engine.Env) *engine.Promise {
+		return engine.Error(fmt.Errorf("io is forbidden in a process file"))
+	}
+	pr.Register4(engine.NewAtom("open"), func(_ *engine.VM, _, _, _, _ engine.Term, _ engine.Cont, env *engine.Env) *engine.Promise {
+		return denied(env)
+	})
+	pr.Register1(engine.NewAtom("halt"), func(_ *engine.VM, _ engine.Term, _ engine.Cont, env *engine.Env) *engine.Promise {
+		return denied(env)
+	})
 }
