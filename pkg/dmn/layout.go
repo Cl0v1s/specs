@@ -7,7 +7,7 @@ import (
 
 const (
 	width  = 130.0
-	height = 44.0
+	height = 52.0
 	gapX   = 14.0
 	gapY   = 56.0
 )
@@ -37,23 +37,59 @@ func layout(nodes []*node) {
 		}
 		rows[levels[n]] = append(rows[levels[n]], n)
 	}
-	widest := len(slices.MaxFunc(rows, func(a, b []*node) int { return len(a) - len(b) }))
+	for _, n := range nodes {
+		if len(n.notes) > 0 {
+			below := levels[n] + 1
+			if len(rows) <= below {
+				rows = append(rows, nil)
+			}
+			n.note = &node{notes: n.notes, noteOf: n}
+			rows[below] = append(rows[below], n.note)
+		}
+	}
+	widest := rowWidth(slices.MaxFunc(rows, func(a, b []*node) int { return cmp.Compare(rowWidth(a), rowWidth(b)) }))
 	for level, row := range rows {
 		if level > 0 {
 			sortByDependents(row, rows[:level])
 		}
-		offset := float64(widest-len(row)) * (width + gapX) / 2
-		for i, n := range row {
-			n.x = offset + float64(i)*(width+gapX)
+		x := (widest - rowWidth(row)) / 2
+		for _, n := range row {
+			n.x = x
 			n.y = float64(level) * (height + gapY)
+			x += n.room() + gapX
 		}
 	}
 }
 
-// sortByDependents orders a level after the places of the nodes requiring each
-// one, which are already laid out: the arrows cross less.
+func (n *node) noteSize() (float64, float64) {
+	longest := 0
+	for _, note := range n.notes {
+		longest = max(longest, len(note))
+	}
+	return max(90, 6*float64(longest)+12), 15*float64(len(n.notes)) + 16
+}
+
+func (n *node) room() float64 {
+	if n.noteOf == nil {
+		return width
+	}
+	note, _ := n.noteSize()
+	return note
+}
+
+func rowWidth(row []*node) float64 {
+	total := -gapX
+	for _, n := range row {
+		total += n.room() + gapX
+	}
+	return total
+}
+
 func sortByDependents(row []*node, above [][]*node) {
 	center := func(required *node) float64 {
+		if required.noteOf != nil {
+			return required.noteOf.x
+		}
 		sum, count := 0.0, 0
 		for _, level := range above {
 			for _, n := range level {

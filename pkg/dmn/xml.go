@@ -21,6 +21,8 @@ type xmlDefinitions struct {
 	Namespace string         `xml:"namespace,attr"`
 	Decisions []xmlDecision  `xml:"decision"`
 	Inputs    []xmlInputData `xml:"inputData"`
+	Notes     []xmlNote      `xml:"textAnnotation"`
+	Links     []xmlLink      `xml:"association"`
 	Diagram   xmlDI          `xml:"dmndi:DMNDI"`
 }
 
@@ -38,6 +40,17 @@ type xmlInputData struct {
 	Name        string `xml:"name,attr"`
 	Label       string `xml:"label,attr"`
 	Description string `xml:"description,omitempty"`
+}
+
+type xmlNote struct {
+	Id   string `xml:"id,attr"`
+	Text string `xml:"text"`
+}
+
+type xmlLink struct {
+	Id     string  `xml:"id,attr"`
+	Source xmlHref `xml:"sourceRef"`
+	Target xmlHref `xml:"targetRef"`
 }
 
 type xmlRequirement struct {
@@ -77,6 +90,7 @@ type xmlOutput struct {
 
 type xmlRule struct {
 	Id      string     `xml:"id,attr"`
+	Body    string     `xml:"description,omitempty"`
 	Inputs  []xmlEntry `xml:"inputEntry"`
 	Outputs []xmlEntry `xml:"outputEntry"`
 }
@@ -136,9 +150,18 @@ func document(nodes []*node, documentation map[string][]string) ([]byte, error) 
 		}
 		decision := xmlDecision{Id: n.id, Name: n.name, Label: n.label(), Description: description}
 		// the arrows arrive side by side, in the order of what they come from
-		arriving := slices.SortedStableFunc(slices.Values(n.requires), func(a, b *node) int { return cmp.Compare(a.x, b.x) })
+		below := slices.Clone(n.requires)
+		if n.note != nil {
+			below = append(below, n.note)
+		}
+		slices.SortStableFunc(below, func(a, b *node) int { return cmp.Compare(a.x, b.x) })
+		arrival := func(from *node) float64 {
+			return n.x + width*float64(slices.Index(below, from)+1)/float64(len(below)+1)
+		}
+		if n.note != nil {
+			result.annotate(n, arrival(n.note))
+		}
 		for _, required := range n.requires {
-			arrival := n.x + width*float64(slices.Index(arriving, required)+1)/float64(len(arriving)+1)
 			requirement := xmlRequirement{Id: fmt.Sprintf("requirement_%s_%s", n.id, required.id)}
 			if required.decision {
 				requirement.Decision = &xmlHref{"#" + required.id}
@@ -150,7 +173,7 @@ func document(nodes []*node, documentation map[string][]string) ([]byte, error) 
 				Id:      "edge_" + requirement.Id,
 				Element: requirement.Id,
 				// from the top of what is required to the bottom of what requires it
-				Waypoints: []xmlPoint{{required.x + width/2, required.y}, {arrival, n.y + height}},
+				Waypoints: []xmlPoint{{required.x + width/2, required.y}, {arrival(required), n.y + height}},
 			})
 		}
 		decision.Table = table(n)
@@ -163,12 +186,33 @@ func document(nodes []*node, documentation map[string][]string) ([]byte, error) 
 	return append([]byte(xml.Header), body...), nil
 }
 
+func (result *xmlDefinitions) annotate(n *node, x float64) {
+	note := xmlNote{"note_" + n.id, strings.Join(n.notes, "\n")}
+	link := xmlLink{"association_" + n.id, xmlHref{"#" + n.id}, xmlHref{"#" + note.Id}}
+	result.Notes = append(result.Notes, note)
+	result.Links = append(result.Links, link)
+
+	shape := xmlShape{Id: "shape_" + note.Id, Element: note.Id}
+	shape.Bounds.Width, shape.Bounds.Height = n.note.noteSize()
+	shape.Bounds.X, shape.Bounds.Y = n.note.x, n.note.y
+	result.Diagram.Diagram.Shapes = append(result.Diagram.Diagram.Shapes, shape)
+	result.Diagram.Diagram.Edges = append(result.Diagram.Diagram.Edges, xmlEdge{
+		Id:        "edge_" + link.Id,
+		Element:   link.Id,
+		Waypoints: []xmlPoint{{x, n.y + height}, {n.note.x, n.note.y}},
+	})
+}
+
 func table(n *node) xmlTable {
 	// clauses are alternatives: they all say "true", or each one adds its values
 	result := xmlTable{Id: "table_" + n.id, HitPolicy: "ANY"}
 	for i, column := range n.columns {
 		id := fmt.Sprintf("input_%s_%d", n.id, i)
-		result.Inputs = append(result.Inputs, xmlInput{id, xmlExpression{"expression_" + id, "boolean", column}})
+		kind := "boolean"
+		if column.test {
+			kind = "string"
+		}
+		result.Inputs = append(result.Inputs, xmlInput{id, xmlExpression{"expression_" + id, kind, column.text}})
 	}
 	for _, i := range n.outputs {
 		result.HitPolicy = "COLLECT"
@@ -178,7 +222,7 @@ func table(n *node) xmlTable {
 		result.Outputs = []xmlOutput{{"output_" + n.id, "holds", "boolean"}}
 	}
 	for r, line := range n.rows {
-		rule := xmlRule{Id: fmt.Sprintf("row_%s_%d", n.id, r)}
+		rule := xmlRule{Id: fmt.Sprintf("row_%s_%d", n.id, r), Body: strings.Join(line.body, "\n")}
 		for i, entry := range line.entries {
 			rule.Inputs = append(rule.Inputs, xmlEntry{fmt.Sprintf("entry_%s_%d_%d", n.id, r, i), entry})
 		}

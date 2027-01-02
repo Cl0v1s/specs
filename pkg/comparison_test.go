@@ -27,9 +27,23 @@ func TestComparisons(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`<text>Years &gt;= 18</text>`, `<text>Double is Years * 2 + 1</text>`, `<text>Double &gt; 100</text>`,
-		`<text>Years =\= 40</text>`, `<text>Who \= carol</text>`, `<text>Years &lt; 10.5</text>`,
+		// the variable heads the column, the test is in the cell
+		`<text>Years</text>`, `<text>&gt;= 18</text>`, `<text>\+ &gt; 100</text>`,
+		`<text>=\= 40</text>`, `<text>\= carol</text>`, `<text>&lt; 10.5</text>`,
+		// the calculation is kept with the clause, and tests nothing
+		`Double is Years * 2 + 1`,
 	} {
+		if !strings.Contains(result, want) {
+			t.Errorf("missing %s in %s", want, result)
+		}
+	}
+	for _, unwanted := range []string{`<text>age(Who, Years)</text>`, `<text>Double is Years * 2 + 1</text>`} {
+		if strings.Contains(result, unwanted) {
+			t.Errorf("a binding is a column: %s", unwanted)
+		}
+	}
+	// the comparisons are written next to the decision
+	for _, want := range []string{`<textAnnotation id="note_rule_r_1">`, `<association id="association_rule_r_1">`, `\+ Double &gt; 100`} {
 		if !strings.Contains(result, want) {
 			t.Errorf("missing %s in %s", want, result)
 		}

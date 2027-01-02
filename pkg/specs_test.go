@@ -17,7 +17,7 @@ func readExample(t *testing.T, name string) string {
 }
 
 func TestValidExamples(t *testing.T) {
-	for _, name := range []string{"simple.pl", "facts.pl", "events.pl", "newsletter.pl"} {
+	for _, name := range []string{"simple.pl", "facts.pl", "events.pl", "newsletter.pl", "loan.pl"} {
 		xml, err := Generate(readExample(t, name))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)

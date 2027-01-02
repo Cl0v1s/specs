@@ -2,8 +2,9 @@
 // requirements diagram, and one decision table per predicate defined by rules.
 //
 // A clause is a line of a table, a goal is a column: "true", "false" when it is
-// negated, "-" when the clause does not use it. The predicates made of facts
-// only are input data. The label of a decision or input data is the Prolog goal
+// negated, "-" when the clause does not use it. A comparison heads its column
+// with the variable, its cells holding the tests. The goals only giving values
+// are no column. The predicates made of facts only are input data. The label of a decision or input data is the Prolog goal
 // that queries it.
 package dmn
 
@@ -93,15 +94,19 @@ type node struct {
 	params   []string
 	outputs  []int // the parameters given by the decision, constants in a head
 	decision bool
-	columns  []string // the goals, negation aside
+	columns  []column
 	rows     []row
 	requires []*node
+	notes    []string // the comparisons of its clauses, shown below it
+	note     *node    // the place of that annotation in the graph
+	noteOf   *node    // set for such a place, which is no element
 	x, y     float64
 }
 
 type row struct {
 	entries []string
 	outputs []string
+	body    []string // every goal of the clause, in order
 }
 
 func (n *node) label() string {
@@ -152,7 +157,7 @@ func rename(c clause, fixed int, params []string) []goal {
 }
 
 // build fills a node with the clauses defining it, and returns the goals they use.
-func (n *node) build(defining []clause, arity int) []goal {
+func (n *node) build(defining []clause, arity int, isData func(goal) bool) []goal {
 	for i := range arity {
 		name := fmt.Sprintf("arg%d", i+1)
 		for _, c := range defining {
@@ -174,31 +179,62 @@ func (n *node) build(defining []clause, arity int) []goal {
 	if !n.decision {
 		return nil
 	}
-	bodies := make([][]goal, len(defining))
-	used := []goal{}
-	for i, c := range defining {
-		bodies[i] = rename(c, len(n.fixed), n.params)
-		for _, g := range bodies[i] {
-			// a comparison requires nothing: it is only a column
-			if !parser.IsComparison(g.predicate) {
-				used = append(used, g)
-			}
-			g.negated = false
-			if !slices.Contains(n.columns, g.String()) {
-				n.columns = append(n.columns, g.String())
-			}
+	// the parameters the decision is given, as opposed to those it gives
+	known := []string{}
+	for i, param := range n.params {
+		if !slices.Contains(n.outputs, i) {
+			known = append(known, param)
 		}
 	}
-	for r, c := range defining {
-		line := row{entries: make([]string, len(n.columns))}
-		for i, column := range n.columns {
-			line.entries[i] = "-"
-			for _, g := range bodies[r] {
-				negated := g.negated
-				g.negated = false
-				if g.String() == column {
-					line.entries[i] = fmt.Sprint(!negated)
+	used := []goal{}
+	rows := []map[int]string{}
+	for _, c := range defining {
+		body := rename(c, len(n.fixed), n.params)
+		binds := bindings(body, known, isData)
+		cells := map[int]string{}
+		line := row{}
+		for i, g := range body {
+			g = oriented(g)
+			written := g.String()
+			if g.negated {
+				written = `\+ ` + written
+			}
+			line.body = append(line.body, written)
+			if parser.IsComparison(g.predicate) {
+				if !slices.Contains(n.notes, written) {
+					n.notes = append(n.notes, written)
 				}
+			} else {
+				// a comparison requires nothing, every other goal does
+				used = append(used, g)
+			}
+			if binds[i] {
+				continue
+			}
+			// a clause testing a value twice takes two columns
+			wanted, value := cell(g)
+			for j := 0; ; j++ {
+				if j == len(n.columns) {
+					n.columns = append(n.columns, wanted)
+				}
+				if n.columns[j] == wanted {
+					if held, taken := cells[j]; !taken || held == value {
+						cells[j] = value
+						break
+					}
+				}
+			}
+		}
+		rows = append(rows, cells)
+		n.rows = append(n.rows, line)
+	}
+	for r, c := range defining {
+		line := n.rows[r]
+		line.entries = make([]string, len(n.columns))
+		for i := range n.columns {
+			line.entries[i] = "-"
+			if value, ok := rows[r][i]; ok {
+				line.entries[i] = value
 			}
 		}
 		for _, i := range n.outputs {
@@ -208,7 +244,7 @@ func (n *node) build(defining []clause, arity int) []goal {
 			}
 			line.outputs = append(line.outputs, value)
 		}
-		n.rows = append(n.rows, line)
+		n.rows[r] = line
 	}
 	return used
 }
@@ -219,6 +255,11 @@ func requirements(all []clause, rules []string) ([]*node, error) {
 		return slices.DeleteFunc(slices.Clone(all), func(c clause) bool {
 			return c.head.predicate != predicate || len(c.head.args) != arity
 		})
+	}
+	// input data: a predicate no rule defines
+	isData := func(g goal) bool {
+		return g.predicate != ruleName && !slices.ContainsFunc(defining(g.predicate, len(g.args)),
+			func(c clause) bool { return len(c.body) > 0 })
 	}
 	nodes := []*node{}
 	known := map[string]*node{}
@@ -244,7 +285,7 @@ func requirements(all []clause, rules []string) ([]*node, error) {
 			found := slices.DeleteFunc(defining(ruleName, arity), func(c clause) bool { return !matches(c) })
 			n := &node{id: fmt.Sprintf("rule_%s_%d", identifier(rule), arity-1), name: rule, fixed: []string{found[0].head.args[0]}}
 			nodes = append(nodes, n)
-			queue = append(queue, pending{n, n.build(found, arity-1)})
+			queue = append(queue, pending{n, n.build(found, arity-1, isData)})
 		}
 	}
 	for i := 0; i < len(queue); i++ {
@@ -257,7 +298,7 @@ func requirements(all []clause, rules []string) ([]*node, error) {
 				found := defining(g.predicate, len(g.args))
 				goals := []goal{}
 				if len(found) > 0 {
-					goals = required.build(found, len(g.args))
+					goals = required.build(found, len(g.args), isData)
 				} else {
 					// a predicate of the vocabulary: nothing in the file defines it
 					for j := range g.args {

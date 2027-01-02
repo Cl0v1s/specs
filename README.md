@@ -213,7 +213,11 @@ The file can also contain rules, such as the condition of a gateway. They are no
 
 `specs dmn <file.pl> <business_rule>...` describes business rules as DMN 1.3, diagram included:
 
-- each predicate defined by rules is a decision, with a table: a line per clause, a column per goal (`true`, `false` when negated, `-` when unused);
+- each predicate defined by rules is a decision, with a table: a line per clause;
+- a goal is a column, its cell being `true`, `false` when negated, `-` when unused;
+- a comparison heads its column with the variable and puts the test in the cell: `Age` and `>= 18`;
+- a goal only giving a value (reading facts, or `is` on a new variable) is no column: the whole clause is kept in the description of its line;
+- the comparisons and calculations are also written next to the decision, as a text annotation;
 - each predicate made of facts only is input data;
 - the `label` of a decision or input data is the goal that queries it.
 
@@ -225,6 +229,7 @@ The input expressions are Prolog goals, not FEEL: the document can be read and d
 | --- | --- |
 | `examples/simple.pl` | an order that is checked, then shipped or refused |
 | `examples/newsletter.pl` | user management: a user subscribes to a newsletter |
+| `examples/loan.pl` | bank: a loan is granted according to the age and the income, with arithmetic |
 | `examples/events.pl` | an online booking: kinds of tasks, timers, errors, compensation and calls |
 | `examples/facts.pl` | this project described by itself: its diagram and the formal definition of each step (in French) |
 | `examples/invalid.pl` | an invalid diagram that triggers every error |
