@@ -9,6 +9,7 @@ package dmn
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -18,6 +19,9 @@ import (
 
 const ruleName = "business_rule"
 
+// word matches quoted atoms, to be left alone, and the words of an expression.
+var word = regexp.MustCompile(`'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\w+`)
+
 type goal struct {
 	negated   bool
 	predicate string
@@ -25,6 +29,9 @@ type goal struct {
 }
 
 func (g goal) String() string {
+	if parser.IsComparison(g.predicate) {
+		return g.args[0] + " " + g.predicate + " " + g.args[1]
+	}
 	if len(g.args) == 0 {
 		return g.predicate
 	}
@@ -116,15 +123,27 @@ func rename(c clause, fixed int, params []string) []goal {
 	}
 	body := make([]goal, 0, len(c.body))
 	for _, g := range c.body {
-		args := make([]string, len(g.args))
-		for i, arg := range g.args {
+		write := func(arg string) string {
 			if name, ok := names[arg]; ok {
-				args[i] = name
+				return name
 			} else if slices.Contains(params, arg) {
 				// a local variable must not be mistaken for a parameter
-				args[i] = arg + "_"
+				return arg + "_"
+			}
+			return arg
+		}
+		args := make([]string, len(g.args))
+		for i, arg := range g.args {
+			if parser.IsComparison(g.predicate) {
+				// a side is an expression: its variables are renamed one by one
+				args[i] = word.ReplaceAllStringFunc(arg, func(w string) string {
+					if isVariable(w) {
+						return write(w)
+					}
+					return w
+				})
 			} else {
-				args[i] = arg
+				args[i] = write(arg)
 			}
 		}
 		body = append(body, goal{g.negated, g.predicate, args})
@@ -160,7 +179,10 @@ func (n *node) build(defining []clause, arity int) []goal {
 	for i, c := range defining {
 		bodies[i] = rename(c, len(n.fixed), n.params)
 		for _, g := range bodies[i] {
-			used = append(used, g)
+			// a comparison requires nothing: it is only a column
+			if !parser.IsComparison(g.predicate) {
+				used = append(used, g)
+			}
 			g.negated = false
 			if !slices.Contains(n.columns, g.String()) {
 				n.columns = append(n.columns, g.String())

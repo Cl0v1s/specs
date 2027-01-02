@@ -47,7 +47,6 @@ func TestUnsupportedFacts(t *testing.T) {
 		"task(a, b).",
 		"calls(a).",
 		"foo([a, b]).",
-		"foo(X) :- X == a.",
 		"foo(bar(a)).",
 		"foo.",
 	} {
@@ -134,5 +133,20 @@ func TestBusinessRuleArity(t *testing.T) {
 				t.Errorf("%s: missing %s in %v", rule, want, err)
 			}
 		}
+	}
+}
+
+// A process is described before there is any data for its rules.
+func TestGenerateWithoutData(t *testing.T) {
+	_, err := Generate(`
+node(a). business_rule_task(t).
+link(a, t, '').
+applies(r, t).
+documentation(r, 'why').
+:- dynamic order/1.
+business_rule(r, Order) :- order(Order).
+`)
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -12,7 +12,10 @@ const (
 	TWhitespace
 	TSlash
 	TNot
+	TCompare
 )
+
+var Comparisons = []string{"=:=", `=\=`, `\==`, `\=`, "==", ">=", "=<", ">", "<", "="}
 
 func Init() *tokenizer.Tokenizer {
 	lexer := tokenizer.New()
@@ -21,6 +24,7 @@ func Init() *tokenizer.Tokenizer {
 	lexer.DefineTokens(TImplies, []string{":-"})
 	lexer.DefineTokens(TParenthesis, []string{"(", ")"})
 	lexer.DefineTokens(TNot, []string{`\+`})
+	lexer.DefineTokens(TCompare, Comparisons)
 	lexer.DefineStringToken(TComment, "%", "\n")
 	// "/" (TSlash) is not defined here, it would be read before "/*"
 	lexer.DefineStringToken(TMultilinesComment, "/*", "*/")

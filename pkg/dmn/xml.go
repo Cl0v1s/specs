@@ -1,8 +1,10 @@
 package dmn
 
 import (
+	"cmp"
 	"encoding/xml"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -133,7 +135,10 @@ func document(nodes []*node, documentation map[string][]string) ([]byte, error) 
 			continue
 		}
 		decision := xmlDecision{Id: n.id, Name: n.name, Label: n.label(), Description: description}
+		// the arrows arrive side by side, in the order of what they come from
+		arriving := slices.SortedStableFunc(slices.Values(n.requires), func(a, b *node) int { return cmp.Compare(a.x, b.x) })
 		for _, required := range n.requires {
+			arrival := n.x + width*float64(slices.Index(arriving, required)+1)/float64(len(arriving)+1)
 			requirement := xmlRequirement{Id: fmt.Sprintf("requirement_%s_%s", n.id, required.id)}
 			if required.decision {
 				requirement.Decision = &xmlHref{"#" + required.id}
@@ -145,7 +150,7 @@ func document(nodes []*node, documentation map[string][]string) ([]byte, error) 
 				Id:      "edge_" + requirement.Id,
 				Element: requirement.Id,
 				// from the top of what is required to the bottom of what requires it
-				Waypoints: []xmlPoint{{required.x + width/2, required.y}, {n.x + width/2, n.y + height}},
+				Waypoints: []xmlPoint{{required.x + width/2, required.y}, {arrival, n.y + height}},
 			})
 		}
 		decision.Table = table(n)

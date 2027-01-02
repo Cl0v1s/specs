@@ -367,29 +367,13 @@ func Parse(stream *tokenizer.Stream) (program Program, err error) {
 
 	stack := make([]Token, 0)
 	terms := make([]Term, 0)
-	for stream.IsValid() {
-		t := stream.CurrentToken()
-		k := getlexerCode(int(t.Key()))
-		if t.IsKeyword() {
-			k = "K"
-		} else if t.StringKey() == lexer.TComment {
-			k = getlexerCode(lexer.TComment)
-		} else if t.StringKey() == lexer.TMultilinesComment {
-			k = getlexerCode(lexer.TMultilinesComment)
-		} else if t.ValueString() == "/" {
-			k = getlexerCode(lexer.TSlash)
-		} else if t.IsString() {
-			k = "K"
-		} else if t.IsNumber() {
-			k = "K"
-		}
+	for _, l := range foldComparisons(read(stream)) {
 		// match relies on keys of a single character
-		if len(k) != 1 {
-			return Program{}, fmt.Errorf("line %d: unexpected %q", t.Line(), t.ValueString())
+		if len(l.key) != 1 {
+			return Program{}, fmt.Errorf("line %d: unexpected %q", l.line, l.value)
 		}
-		stack = append(stack, Token{key: k, value: t.ValueString()})
+		stack = append(stack, Token{key: l.key, value: l.value, term: l.term})
 		stack, terms = match(stack, terms)
-		stream.GoNext()
 	}
 
 	if len(stack) > 0 {
