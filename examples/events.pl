@@ -14,20 +14,20 @@
 % ==== who ====
 pool(customer).
 pool(agency).
-lane(website).
-lane(back_office).
+lane(website, agency).
+lane(back_office, agency).
 
 % ==== steps ====
-catchEvent(booking_received).
-user_task(pay).
-service_task(refund).
-send_task(send_reminder).
-callActivity(issue_ticket).
-throwEvent(undo_payment).
-throwEvent(booking_failed).
-throwEvent(payment_failed).
-throwEvent(reminder_sent).
-throwEvent(ticket_sent).
+catchEvent(booking_received, website).
+user_task(pay, website).
+service_task(refund, website).
+send_task(send_reminder, website).
+callActivity(issue_ticket, back_office).
+throwEvent(undo_payment, back_office).
+throwEvent(booking_failed, back_office).
+throwEvent(payment_failed, website).
+throwEvent(reminder_sent, website).
+throwEvent(ticket_sent, back_office).
 
 % ==== events ====
 % eventType(Event, Type, Detail)
@@ -56,18 +56,6 @@ compensates(refund, pay).
 calls(issue_ticket, 'ticketing').
 
 % ==== containers ====
-memberOf(agency, website).
-memberOf(agency, back_office).
-memberOf(website, booking_received).
-memberOf(website, pay).
-memberOf(website, refund).
-memberOf(website, send_reminder).
-memberOf(website, reminder_sent).
-memberOf(website, payment_failed).
-memberOf(back_office, issue_ticket).
-memberOf(back_office, undo_payment).
-memberOf(back_office, booking_failed).
-memberOf(back_office, ticket_sent).
 
 % ==== flow ====
 link(customer, booking_received, '').

@@ -202,7 +202,7 @@ func parseLinkFact(fact parser.Fact) (INode, error) {
 
 }
 
-// parseRelationFact reads memberOf/2, attachedTo/2 and compensates/2.
+// parseRelationFact reads attachedTo/2 and compensates/2.
 func parseRelationFact(fact parser.Fact, t int) (INode, error) {
 	if len(fact.Tail.Body) != 2 {
 		e := fmt.Errorf("Bad format: %s", fact.String())
@@ -219,10 +219,10 @@ func parseRelationFact(fact parser.Fact, t int) (INode, error) {
 func parseNodeFact(fact parser.Fact) (INode, error) {
 	head := fact.Head.String()
 
-	// Get the first atom from the body (tail) to use as ID
+	// the first argument is the id, a second one the container holding it
 	var id string
 	atoms := fact.Tail.Body
-	if len(atoms) == 1 {
+	if len(atoms) == 1 || len(atoms) == 2 && holdable(head) {
 		id = atoms[0].Label()
 	} else {
 		e := fmt.Errorf("Bad format: %s", fact.String())
@@ -238,6 +238,23 @@ func parseNodeFact(fact parser.Fact) (INode, error) {
 		return &Property{id: randSeq(10), t: NodeTypeNonInterrupting, nodeId: id}, nil
 	}
 	return &Node{id: id, t: nodeTypes[head]}, nil
+}
+
+// holdable tells whether a declaration may name the container of its element.
+func holdable(head string) bool {
+	_, node := nodeTypes[head]
+	return node || head == "lane"
+}
+
+// membership is the link from a container to the element a declaration puts in
+// it. Stating it twice gives a single link.
+func membership(term parser.Term) (*Link, bool) {
+	fact, ok := term.(parser.Fact)
+	if !ok || !holdable(fact.Head.String()) || len(fact.Tail.Body) != 2 {
+		return nil, false
+	}
+	container, element := fact.Tail.Body[1].Label(), fact.Tail.Body[0].Label()
+	return &Link{id: "member " + container + " " + element, t: NodeTypeMember, srcId: container, trgtId: element}, true
 }
 
 // nodeTypes maps the predicates of bpmn.pl to node types.
@@ -288,8 +305,6 @@ func parse(term parser.Term) (INode, error) {
 	switch head {
 	case "link":
 		return parseLinkFact(fact)
-	case "memberOf":
-		return parseRelationFact(fact, NodeTypeMember)
 	case "attachedTo":
 		return parseRelationFact(fact, NodeTypeAttachment)
 	case "compensates":
@@ -351,6 +366,10 @@ func Build(program parser.Program) (map[string]INode, error) {
 		n, e := parse(program.Terms[i])
 		if e != nil {
 			return nil, e
+		}
+		if link, ok := membership(program.Terms[i]); ok {
+			link.order = i
+			nodes[link.id] = link
 		}
 		if n != nil {
 			// node/1 and task/1 are generic: they never replace what is

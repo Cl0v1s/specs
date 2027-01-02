@@ -49,8 +49,8 @@ func example(t *testing.T, name string) string {
 }
 
 func TestLanesFollowTheFacts(t *testing.T) {
-	_, boxes := draw(t, `pool(p). lane(z). lane(a). memberOf(p, z). memberOf(p, a).
-		node(s). node(e). memberOf(z, s). memberOf(a, e). link(s, e).`)
+	_, boxes := draw(t, `pool(p). lane(z, p). lane(a, p).
+		node(s, z). node(e, a). link(s, e).`)
 	if boxes["z"].Y > boxes["a"].Y {
 		t.Error("the first lane is not at the top")
 	}
@@ -89,7 +89,7 @@ func TestLinksAvoidNodes(t *testing.T) {
 			line = strings.TrimSpace(line)
 			for _, kind := range []string{"pool(", "lane("} {
 				if rest, ok := strings.CutPrefix(line, kind); ok {
-					containers = append(containers, rest[:strings.Index(rest, ")")])
+					containers = append(containers, rest[:strings.IndexAny(rest, ",)")])
 				}
 			}
 		}

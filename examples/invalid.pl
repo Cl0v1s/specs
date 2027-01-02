@@ -7,25 +7,19 @@
 % In Go, specs.Generate returns them all in its error, and draws nothing.
 % ------------------------------------------------------------------
 
-:- discontiguous node/1, task/1, lane/1, link/3, memberOf/2.
+:- discontiguous node/1, task/1, lane/1, link/3.
 :- discontiguous catchEvent/1, eventType/2, attachedTo/2, compensates/2.
 
 % ==== a valid base ====
 pool(shop).
 pool(bank).
-lane(sales).
-lane(warehouse).
-memberOf(shop, sales).
-memberOf(shop, warehouse).
+lane(sales, shop).
+lane(warehouse, shop).
 
-node(start).
-task(prepare).
-xor(is_ready).
-node(done).
-memberOf(sales, start).
-memberOf(sales, prepare).
-memberOf(sales, is_ready).
-memberOf(sales, done).
+node(start, sales).
+task(prepare, sales).
+xor(is_ready, sales).
+node(done, sales).
 link(start, prepare, '').
 link(prepare, is_ready, '').
 link(is_ready, done, 'yes').
@@ -49,25 +43,24 @@ task(forgotten).
 % ==== mistakes: pools and lanes ====
 
 % pool_member_not_lane: a task must be in a lane, not directly in a pool
-task(pack).
-memberOf(shop, pack).
+task(pack, shop).
 link(prepare, pack, '').
 
 % lane_member_not_node: a lane cannot contain another lane
-lane(night_shift).
-memberOf(warehouse, night_shift).
+lane(night_shift, warehouse).
 
 % node_with_members: a task cannot contain another one
 task(ship).
-task(load_truck).
-memberOf(ship, load_truck).
+task(load_truck, ship).
 link(ship, load_truck, '').
 
 % several_parents: a task is in one lane only
-task(invoice_customer).
-memberOf(sales, invoice_customer).
-memberOf(warehouse, invoice_customer).
+task(invoice_customer, sales).
+task(invoice_customer, warehouse).
 link(prepare, invoice_customer, '').
+
+% removed_predicate: write task(prepare, sales) instead
+memberOf(sales, prepare).
 
 % ==== mistakes: links ====
 
@@ -86,13 +79,11 @@ link(is_ready, bank, '').
 link(invoice, is_ready, '').
 
 % catch_event_reads_data: a catch event only writes data
-catchEvent(payment_received).
-memberOf(sales, payment_received).
+catchEvent(payment_received, sales).
 link(invoice, payment_received, '').
 
 % throw_event_writes_data: a throw event only reads data
-throwEvent(order_sent).
-memberOf(sales, order_sent).
+throwEvent(order_sent, sales).
 link(order_sent, invoice, '').
 
 % ==== mistakes: documentation ====
@@ -106,13 +97,12 @@ documentation(prepare, 42).
 
 % business_rule_unapplied: applies(done_by_sales, SomeTask) is missing
 % business_rule_undocumented: so is documentation(done_by_sales, 'Why')
-business_rule(done_by_sales, Task) :- task(Task), memberOf(sales, Task).
+business_rule(done_by_sales, Task) :- task(Task, sales).
 
 % ==== mistakes: events ====
 
 % unknown_event_type: the type should be message
-catchEvent(phone_call).
-memberOf(sales, phone_call).
+catchEvent(phone_call, sales).
 link(prepare, phone_call, '').
 eventType(phone_call, phone).
 
@@ -143,13 +133,11 @@ nonInterrupting(phone_call).
 % ==== mistakes: compensation and calls ====
 
 % bad_compensation: a gateway has no work to undo
-task(undo_check).
-memberOf(sales, undo_check).
+task(undo_check, sales).
 compensates(undo_check, is_ready).
 
 % compensation_in_flow: the handler runs only to compensate
-task(undo_prepare).
-memberOf(sales, undo_prepare).
+task(undo_prepare, sales).
 compensates(undo_prepare, prepare).
 link(prepare, undo_prepare, '').
 

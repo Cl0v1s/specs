@@ -11,29 +11,19 @@
 
 % ==== who ====
 pool(bank).
-lane(advice).
-lane(back_office).
+lane(advice, bank).
+lane(back_office, bank).
 
 % ==== steps ====
-node(loan_requested).
-business_rule_task(check_affordability).
-xor(affordable).
-send_task(send_offer).
-receive_task(receive_signature).
-service_task(pay_out).
-node(loan_granted).
-node(loan_refused).
+node(loan_requested, advice).
+business_rule_task(check_affordability, advice).
+xor(affordable, advice).
+send_task(send_offer, back_office).
+receive_task(receive_signature, back_office).
+service_task(pay_out, back_office).
+node(loan_granted, back_office).
+node(loan_refused, advice).
 
-memberOf(bank, advice).
-memberOf(bank, back_office).
-memberOf(advice, loan_requested).
-memberOf(advice, check_affordability).
-memberOf(advice, affordable).
-memberOf(advice, loan_refused).
-memberOf(back_office, send_offer).
-memberOf(back_office, receive_signature).
-memberOf(back_office, pay_out).
-memberOf(back_office, loan_granted).
 
 % ==== flow ====
 link(loan_requested, check_affordability, '').

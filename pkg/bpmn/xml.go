@@ -182,7 +182,7 @@ type process struct {
 
 type generator struct {
 	nodes     map[string]INode
-	links     []*Link // sorted, without duplicates nor memberOf
+	links     []*Link // sorted, without duplicates nor containment
 	processes []*process
 	processOf map[string]*process // by node or pool id
 	laneOf    map[string]*Lane    // by node id
@@ -252,7 +252,7 @@ func (g *generator) collect() error {
 			}
 			if n.Type() == NodeTypeMember {
 				if _, ok := n.Source(g.nodes).(*Node); ok {
-					return fmt.Errorf("memberOf(%s, %s): %s must be a pool or a lane", n.srcId, n.trgtId, n.srcId)
+					return fmt.Errorf("%s is in %s, which must be a pool or a lane", n.trgtId, n.srcId)
 				}
 				continue
 			}

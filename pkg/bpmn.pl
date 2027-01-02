@@ -4,8 +4,9 @@
 %
 % A diagram is described by facts in another file (see examples/):
 %   task(pay).                    pay is a task
+%   task(pay, sales).             pay is a task of the lane sales
 %   link(pay, ship, 'ok').        an arrow from pay to ship, labelled ok
-%   memberOf(sales, pay).         sales (a lane) contains pay
+%   lane(sales, shop).            sales is a lane of the pool shop
 % The label of a link is mandatory here, use '' when there is none.
 %
 % To query a diagram:  swipl bpmn.pl examples/facts.pl
@@ -21,13 +22,14 @@
 % dynamic: the predicate may have no fact at all, a query on it then
 % fails instead of raising an "unknown procedure" error
 
-% gateways (xor, or, and), containers (pool, lane), and
-% memberOf(Container, Element)
-:- dynamic xor/1, or/1, and/1, pool/1, lane/1, memberOf/2.
+% gateways (xor, or, and), containers (pool, lane)
+:- dynamic xor/1, or/1, and/1, pool/1, lane/1.
 % link(Source, Target, Label)
 :- dynamic link/3.
 % wrong number of arguments, declared only to be reported by error/2
-:- dynamic link/1, link/4, memberOf/1, memberOf/3.
+:- dynamic link/1, link/4.
+% memberOf/2 no longer exists, declared only to be reported by error/2
+:- dynamic memberOf/2.
 % activities, each kind is explained below
 :- dynamic task/1, subprocess/1, callActivity/1, eventSubprocess/1, transaction/1.
 % kinds of tasks
@@ -79,6 +81,84 @@ declared_rule(Name, Args) :-
   clause(Goal, _),
   Goal =.. [_, Name | Args].
 
+
+% ==== containers ====
+% the declaration of an element may name its container as a second argument: the
+% pool of a lane, the lane of a node
+:- dynamic lane/2, node/2, task/2, xor/2.
+:- dynamic or/2, and/2, service_task/2, user_task/2.
+:- dynamic receive_task/2, business_rule_task/2, script_task/2, send_task/2.
+:- dynamic manual_task/2, undefined_task/2, subprocess/2, callActivity/2.
+:- dynamic eventSubprocess/2, transaction/2, dataObject/2, dataStore/2.
+:- dynamic catchEvent/2, throwEvent/2.
+:- discontiguous lane/1, node/1, task/1, xor/1.
+:- discontiguous or/1, and/1, service_task/1, user_task/1.
+:- discontiguous receive_task/1, business_rule_task/1, script_task/1, send_task/1.
+:- discontiguous manual_task/1, undefined_task/1, subprocess/1, callActivity/1.
+:- discontiguous eventSubprocess/1, transaction/1, dataObject/1, dataStore/1.
+:- discontiguous catchEvent/1, throwEvent/1, lane/2, node/2.
+:- discontiguous task/2, xor/2, or/2, and/2.
+:- discontiguous service_task/2, user_task/2, receive_task/2, business_rule_task/2.
+:- discontiguous script_task/2, send_task/2, manual_task/2, undefined_task/2.
+:- discontiguous subprocess/2, callActivity/2, eventSubprocess/2, transaction/2.
+:- discontiguous dataObject/2, dataStore/2, catchEvent/2, throwEvent/2.
+:- multifile lane/1, node/1, task/1, xor/1.
+:- multifile or/1, and/1, service_task/1, user_task/1.
+:- multifile receive_task/1, business_rule_task/1, script_task/1, send_task/1.
+:- multifile manual_task/1, undefined_task/1, subprocess/1, callActivity/1.
+:- multifile eventSubprocess/1, transaction/1, dataObject/1, dataStore/1.
+:- multifile catchEvent/1, throwEvent/1, lane/2, node/2.
+:- multifile task/2, xor/2, or/2, and/2.
+:- multifile service_task/2, user_task/2, receive_task/2, business_rule_task/2.
+:- multifile script_task/2, send_task/2, manual_task/2, undefined_task/2.
+:- multifile subprocess/2, callActivity/2, eventSubprocess/2, transaction/2.
+:- multifile dataObject/2, dataStore/2, catchEvent/2, throwEvent/2.
+% declared this way, it is of that kind
+lane(X) :- lane(X, _).
+node(X) :- node(X, _).
+task(X) :- task(X, _).
+xor(X) :- xor(X, _).
+or(X) :- or(X, _).
+and(X) :- and(X, _).
+service_task(X) :- service_task(X, _).
+user_task(X) :- user_task(X, _).
+receive_task(X) :- receive_task(X, _).
+business_rule_task(X) :- business_rule_task(X, _).
+script_task(X) :- script_task(X, _).
+send_task(X) :- send_task(X, _).
+manual_task(X) :- manual_task(X, _).
+undefined_task(X) :- undefined_task(X, _).
+subprocess(X) :- subprocess(X, _).
+callActivity(X) :- callActivity(X, _).
+eventSubprocess(X) :- eventSubprocess(X, _).
+transaction(X) :- transaction(X, _).
+dataObject(X) :- dataObject(X, _).
+dataStore(X) :- dataStore(X, _).
+catchEvent(X) :- catchEvent(X, _).
+throwEvent(X) :- throwEvent(X, _).
+% held(X, Container): the declaration of X names Container
+held(X, C) :- lane(X, C).
+held(X, C) :- node(X, C).
+held(X, C) :- task(X, C).
+held(X, C) :- xor(X, C).
+held(X, C) :- or(X, C).
+held(X, C) :- and(X, C).
+held(X, C) :- service_task(X, C).
+held(X, C) :- user_task(X, C).
+held(X, C) :- receive_task(X, C).
+held(X, C) :- business_rule_task(X, C).
+held(X, C) :- script_task(X, C).
+held(X, C) :- send_task(X, C).
+held(X, C) :- manual_task(X, C).
+held(X, C) :- undefined_task(X, C).
+held(X, C) :- subprocess(X, C).
+held(X, C) :- callActivity(X, C).
+held(X, C) :- eventSubprocess(X, C).
+held(X, C) :- transaction(X, C).
+held(X, C) :- dataObject(X, C).
+held(X, C) :- dataStore(X, C).
+held(X, C) :- catchEvent(X, C).
+held(X, C) :- throwEvent(X, C).
 
 % ==== position in the flow ====
 % deduced from the links, no fact is needed
@@ -200,12 +280,12 @@ participant(X) :- lane(X).
 % process(X, P): X belongs to the process of the pool P, or to the default
 % process when it is in no pool
 process(P, P) :- pool(P).
-process(X, P) :- in_lane(X, L), memberOf(P, L), pool(P).
+process(X, P) :- in_lane(X, L), held(L, P), pool(P).
 process(X, default) :- node(X), \+ in_pool(X).
-in_pool(X) :- in_lane(X, L), memberOf(P, L), pool(P).
+in_pool(X) :- in_lane(X, L), held(L, P), pool(P).
 % a boundary event is in the lane of its activity, no need to state it
-in_lane(X, L) :- memberOf(L, X).
-in_lane(X, L) :- attachedTo(X, A), \+ memberOf(_, X), memberOf(L, A).
+in_lane(X, L) :- held(X, L).
+in_lane(X, L) :- attachedTo(X, A), \+ held(X, _), held(A, L).
 same_process(X, Y) :- process(X, P), process(Y, P).
 
 % a link from or to a piece of data
@@ -309,11 +389,11 @@ error(not_reachable, X) :- node(X), \+ link(X, _, _), \+ link(_, X, _), \+ for_c
 for_compensation(X) :- compensates(X, _).
 for_compensation(X) :- attachedTo(X, A), event_type(X, compensation), compensates(_, A).
 
-% a link or a memberOf with a wrong number of arguments
+% memberOf(Container, Element) is now Kind(Element, Container)
+error(removed_predicate, memberOf) :- memberOf(_, _).
+% a link with a wrong number of arguments
 error(bad_format, X) :- link(X).
 error(bad_format, X) :- link(X, _, _, _).
-error(bad_format, X) :- memberOf(X).
-error(bad_format, X) :- memberOf(X, _, _).
 
 % a relation mentions an element that is not declared
 error(unknown_reference, X) :- mentioned(X), \+ exists(X).
@@ -321,8 +401,7 @@ exists(X) :- node(X).
 exists(X) :- participant(X).
 mentioned(X) :- link(X, _, _).
 mentioned(X) :- link(_, X, _).
-mentioned(X) :- memberOf(X, _).
-mentioned(X) :- memberOf(_, X).
+mentioned(X) :- held(_, X).
 mentioned(X) :- event_type(X, _).
 mentioned(X) :- eventType(_, compensation, X).
 mentioned(X) :- attachedTo(X, _).
@@ -338,13 +417,13 @@ error(documentation_without_node, X) :- documentation(X, _), \+ node(X), \+ decl
 error(bad_documentation, X) :- documentation(X, Text), \+ atom(Text).
 
 % a pool contains only lanes
-error(pool_member_not_lane, X) :- memberOf(P, X), pool(P), \+ lane(X).
+error(pool_member_not_lane, X) :- held(X, P), pool(P), \+ lane(X).
 % a lane contains only nodes
-error(lane_member_not_node, X) :- memberOf(L, X), lane(L), \+ node(X).
+error(lane_member_not_node, X) :- held(X, L), lane(L), \+ node(X).
 % a node contains nothing
-error(node_with_members, X) :- memberOf(X, _), node(X).
+error(node_with_members, X) :- held(_, X), node(X).
 % an element belongs to a single container
-error(several_parents, X) :- memberOf(P, X), memberOf(Q, X), dif(P, Q).
+error(several_parents, X) :- held(X, P), held(X, Q), dif(P, Q).
 
 % a lane has no link, only its nodes do
 error(link_on_lane, X) :- link(X, _, _), lane(X).
@@ -381,7 +460,7 @@ suitable_type(X, T) :- event_position(X, P), allowed_type(P, T).
 error(bad_attachment, X) :- attachedTo(X, _), exists(X), \+ catchEvent(X).
 error(bad_attachment, X) :- attachedTo(X, A), exists(A), \+ activity(A).
 error(bad_attachment, X) :- attachedTo(X, A), attachedTo(X, B), dif(A, B).
-error(bad_attachment, X) :- attachedTo(X, A), memberOf(L, X), \+ memberOf(L, A).
+error(bad_attachment, X) :- attachedTo(X, A), held(X, L), \+ held(A, L).
 % a boundary event needs a type
 error(boundary_without_type, X) :- attachedTo(X, _), catchEvent(X), \+ event_type(X, _).
 % a boundary event is triggered by its activity, not by a sequence

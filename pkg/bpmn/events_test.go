@@ -53,8 +53,8 @@ func TestEventTypes(t *testing.T) {
 }
 
 func TestBoundaryEvents(t *testing.T) {
-	const facts = `pool(p). lane(l). memberOf(p, l). memberOf(l, s). memberOf(l, a). memberOf(l, e).
-		node(s). task(a). node(e). link(s, a). catchEvent(late). attachedTo(late, a). link(late, e). eventType(late, timer).`
+	const facts = `pool(p). lane(l, p).
+		node(s, l). task(a, l). node(e, l). link(s, a). catchEvent(late). attachedTo(late, a). link(late, e). eventType(late, timer).`
 	expect(t, facts, `<bpmn:boundaryEvent id="late" name="late" attachedToRef="a">`, `<bpmn:task id="a"`, `<bpmn:flowNodeRef>late<`)
 	expect(t, facts+`nonInterrupting(late).`, `cancelActivity="false"`)
 }
@@ -69,7 +69,7 @@ func TestCompensation(t *testing.T) {
 func TestCalls(t *testing.T) {
 	const facts = `node(s). callActivity(a). link(s, a). `
 	expect(t, facts+`calls(a, 'issue ticket').`, `calledElement="issue_ticket"`)
-	expect(t, facts+`pool(p). lane(l). memberOf(p, l). calls(a, p).`, `calledElement="Process_p"`)
+	expect(t, facts+`pool(p). lane(l, p). calls(a, p).`, `calledElement="Process_p"`)
 }
 
 func TestInvalidEvents(t *testing.T) {

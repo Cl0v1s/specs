@@ -17,7 +17,7 @@
    ------------------------------------------------------------------ */
 
 :- discontiguous task/1, xor/1, dataObject/1, dataStore/1, node/1, throwEvent/1.
-:- discontiguous memberOf/2, link/3, condition/2, atome/2.
+:- discontiguous link/3, condition/2, atome/2.
 :- discontiguous business_rule_task/1, applies/2, documentation/2.
 :- discontiguous business_rule/2, business_rule/3, business_rule/4.
 :- discontiguous refuse/2.
@@ -26,24 +26,18 @@
 
 /* un pool pour le programme, une lane par package Go (api : specs.go) */
 pool(specs).
-lane(api).
-lane(lexer).
-lane(parser).
-lane(bpmn).
-memberOf(specs, api).
-memberOf(specs, lexer).
-memberOf(specs, parser).
-memberOf(specs, bpmn).
+lane(api, specs).
+lane(lexer, specs).
+lane(parser, specs).
+lane(bpmn, specs).
 
-node(generate).
-memberOf(api, generate).
+node(generate, api).
 link(generate, valider_faits, '').
 
 /* ==== valider_faits (specs.go, Interpreter) ====
    les regles error/2 de bpmn.pl, avant toute generation */
-business_rule_task(valider_faits).
+business_rule_task(valider_faits, api).
 documentation(valider_faits, 'Refuse une description qui ne forme pas un diagramme BPMN.').
-memberOf(api, valider_faits).
 link(faits, valider_faits, '').
 link(valider_faits, faits_valides, '').
 
@@ -54,8 +48,7 @@ business_rule(element_conforme, Element) :-
   \+ refuse(liens_representables, Element).
 
 /* ==== faits_valides (specs.go, Interpreter) ==== */
-xor(faits_valides).
-memberOf(api, faits_valides).
+xor(faits_valides, api).
 link(faits_valides, lire_faits, 'oui').
 link(faits_valides, erreur, 'non').
 
@@ -65,19 +58,15 @@ refuse(faits_valides, Element) :- error(_, Element).
 
 /* ==== lire_faits (specs.go, Generate) ====
    car(Debut, Fin, Classe) : caractere entre les positions Debut et Fin du texte */
-task(lire_faits).
-dataObject(faits).
-memberOf(api, lire_faits).
-memberOf(api, faits).
+task(lire_faits, api).
+dataObject(faits, api).
 link(faits, lire_faits, '').
 link(lire_faits, decouper_tokens, 'ParseString').
 
 /* ==== decouper_tokens (lexer.go) ====
    un mot est la plus longue suite de lettres, un blanc suit son token */
-task(decouper_tokens).
-dataObject(tokens).
-memberOf(lexer, decouper_tokens).
-memberOf(lexer, tokens).
+task(decouper_tokens, lexer).
+dataObject(tokens, lexer).
 link(decouper_tokens, tokens, '').
 link(decouper_tokens, empiler_token, 'Parse').
 suite(Debut, Fin) :- car(Debut, Fin, lettre).
@@ -96,18 +85,15 @@ token(Debut, Fin, Type) :- token(Debut, Milieu, Type), car(Milieu, Fin, blanc).
 
 /* ==== empiler_token (parser.go, Parse) ====
    un token est empile de Debut a Fin, un mot devient un atome */
-task(empiler_token).
-memberOf(parser, empiler_token).
+task(empiler_token, parser).
 link(tokens, empiler_token, '').
 link(empiler_token, reduire_pile, '').
 atome(Debut, Fin) :- token(Debut, Fin, mot).
 
 /* ==== reduire_pile (parser.go, match) ====
    chaque regle est une reduction, un terme complet quitte la pile */
-task(reduire_pile).
-dataObject(programme).
-memberOf(parser, reduire_pile).
-memberOf(parser, programme).
+task(reduire_pile, parser).
+dataObject(programme, parser).
 link(reduire_pile, programme, '').
 link(reduire_pile, reste_tokens, '').
 atome(Debut, Fin) :- atome(Debut, FinAtome), token(FinAtome, DebutReste, barre), atome(DebutReste, Fin).
@@ -124,8 +110,7 @@ terme(Debut, Fin, directive) :- token(Debut, FinImplique, implique), atome(FinIm
 
 /* ==== reste_tokens (parser.go, Parse) ====
    la boucle se repete tant qu'il reste du texte, puis se termine */
-xor(reste_tokens).
-memberOf(parser, reste_tokens).
+xor(reste_tokens, parser).
 link(reste_tokens, empiler_token, 'oui').
 link(reste_tokens, pile_vide, 'non').
 
@@ -134,8 +119,7 @@ condition(reste_tokens, non) :- xor(reste_tokens).
 
 /* ==== pile_vide (parser.go, Parse) ====
    le texte entier est une suite de termes, un texte vide est accepte */
-xor(pile_vide).
-memberOf(parser, pile_vide).
+xor(pile_vide, parser).
 link(pile_vide, convertir_termes, 'oui').
 link(pile_vide, erreur, 'non').
 
@@ -150,11 +134,9 @@ accepte(0) :- \+ car_apres(0).
 /* ==== convertir_termes (bpmn.go, Build) ====
    type de chaque noeud, une tache par defaut ; les faits hors du
    vocabulaire de bpmn.pl sont ignores */
-business_rule_task(convertir_termes).
+business_rule_task(convertir_termes, bpmn).
 documentation(convertir_termes, 'Donne un type a chaque noeud.').
-dataObject(noeuds).
-memberOf(bpmn, convertir_termes).
-memberOf(bpmn, noeuds).
+dataObject(noeuds, bpmn).
 link(programme, convertir_termes, '').
 link(convertir_termes, noeuds, '').
 link(convertir_termes, format_valide, '').
@@ -181,8 +163,7 @@ noeud_simple(Noeud) :- node(Noeud), \+ type_connu(Noeud).
 
 /* ==== format_valide (bpmn.go, parse) ====
    nombre d'arguments des relations */
-xor(format_valide).
-memberOf(bpmn, format_valide).
+xor(format_valide, bpmn).
 link(format_valide, valider_references, 'oui').
 link(format_valide, erreur, 'non').
 
@@ -193,9 +174,8 @@ refuse(format_valide, Element) :- error(bad_format, Element).
 /* ==== valider_references (bpmn.go, validate) ====
    tout element cite existe, un pool contient des lanes,
    une lane contient des noeuds */
-business_rule_task(valider_references).
+business_rule_task(valider_references, bpmn).
 documentation(valider_references, 'Verifie que chaque element cite par une relation est declare.').
-memberOf(bpmn, valider_references).
 link(valider_references, references_valides, '').
 
 applies(reference_declaree, valider_references).
@@ -203,8 +183,7 @@ documentation(reference_declaree, 'Un nom cite par une relation doit designer un
 business_rule(reference_declaree, Element) :- mentioned(Element), exists(Element).
 
 /* ==== references_valides (bpmn.go, validate) ==== */
-xor(references_valides).
-memberOf(bpmn, references_valides).
+xor(references_valides, bpmn).
 link(references_valides, trier_graphe, 'oui').
 link(references_valides, erreur, 'non').
 
@@ -216,9 +195,8 @@ refuse(references_valides, Element) :- error(lane_member_not_node, Element).
 
 /* ==== trier_graphe (xml.go, collect) ====
    processus de chaque noeud, un seul parent par element */
-business_rule_task(trier_graphe).
+business_rule_task(trier_graphe, bpmn).
 documentation(trier_graphe, 'Repartit les noeuds entre les processus.').
-memberOf(bpmn, trier_graphe).
 link(noeuds, trier_graphe, '').
 link(trier_graphe, construire_document, '').
 
@@ -228,9 +206,8 @@ business_rule(processus_noeud, Noeud, Processus) :- process(Noeud, Processus).
 
 /* ==== construire_document (xml.go, document) ====
    nature de chaque lien, puis element BPMN de chaque noeud */
-business_rule_task(construire_document).
+business_rule_task(construire_document, bpmn).
 documentation(construire_document, 'Choisit l\'element BPMN de chaque noeud et de chaque lien.').
-memberOf(bpmn, construire_document).
 link(construire_document, liens_representables, '').
 
 applies(element_bpmn, construire_document).
@@ -266,8 +243,7 @@ balise(Noeud, dataStoreReference) :- dataStore(Noeud).
 
 /* ==== liens_representables (xml.go, checkLink et checkEventData) ====
    liens sans equivalent en BPMN */
-xor(liens_representables).
-memberOf(bpmn, liens_representables).
+xor(liens_representables, bpmn).
 link(liens_representables, placer_diagramme, 'oui').
 link(liens_representables, erreur, 'non').
 
@@ -284,8 +260,7 @@ refuse(liens_representables, Element) :- error(throw_event_writes_data, Element)
 
 /* ==== placer_diagramme (layout.go, columns) ====
    hors d'un cycle, la cible est placee a droite de la source */
-task(placer_diagramme).
-memberOf(bpmn, placer_diagramme).
+task(placer_diagramme, bpmn).
 link(placer_diagramme, serialiser_xml, '').
 atteint(Depart, Arrivee) :- link(Depart, Arrivee, _).
 atteint(Depart, Arrivee) :- atteint(Depart, Etape), link(Etape, Arrivee, _).
@@ -293,8 +268,7 @@ a_droite(Cible, Source) :- link(Source, Cible, _), \+ atteint(Cible, Source).
 
 /* ==== serialiser_xml (xml.go, GenerateXML) ====
    elements presents dans le XML */
-task(serialiser_xml).
-memberOf(bpmn, serialiser_xml).
+task(serialiser_xml, bpmn).
 link(serialiser_xml, renvoyer_xml, '').
 ecrit(Element, Balise) :- balise(Element, Balise).
 ecrit(Element, participant) :- pool(Element).
@@ -302,18 +276,14 @@ ecrit(Element, lane) :- lane(Element).
 
 /* ==== renvoyer_xml (specs.go, Generate) ====
    le XML n'est renvoye que si aucun controle n'a echoue */
-task(renvoyer_xml).
-dataObject(xml).
-memberOf(api, renvoyer_xml).
-memberOf(api, xml).
+task(renvoyer_xml, api).
+dataObject(xml, api).
 link(renvoyer_xml, xml, '').
 link(renvoyer_xml, termine, '').
 
 /* fins du programme : succes ou erreur */
-node(termine).
-throwEvent(erreur).
-memberOf(api, termine).
-memberOf(api, erreur).
+node(termine, api).
+throwEvent(erreur, api).
 
 /* ==== deroulement du processus ====
    execute(Etape) : l'etape Etape est atteinte, un xor ne suit que la branche

@@ -26,16 +26,11 @@ func generate(t *testing.T, facts string) (string, error) {
 }
 
 const fullExample = `
-pool(shop). pool(bank). lane(sales). lane(stock). lane(desk).
-memberOf(shop, sales). memberOf(shop, stock). memberOf(bank, desk).
-node(start). task(order). xor(check). and(split). or(merge).
-subprocess(pack). callActivity(ship). transaction(refund). eventSubprocess(cancel).
-catchEvent(wait). throwEvent(done). dataObject(invoice). dataStore(db).
-node(receive). task(pay). node(paid).
-memberOf(sales, start). memberOf(sales, order). memberOf(sales, check). memberOf(sales, invoice).
-memberOf(stock, split). memberOf(stock, merge). memberOf(stock, pack). memberOf(stock, ship).
-memberOf(stock, refund). memberOf(stock, cancel). memberOf(stock, wait). memberOf(stock, done). memberOf(stock, db).
-memberOf(desk, receive). memberOf(desk, pay). memberOf(desk, paid).
+pool(shop). pool(bank). lane(sales, shop). lane(stock, shop). lane(desk, bank).
+node(start, sales). task(order, sales). xor(check, sales). and(split, stock). or(merge, stock).
+subprocess(pack, stock). callActivity(ship, stock). transaction(refund, stock). eventSubprocess(cancel, stock).
+catchEvent(wait, stock). throwEvent(done, stock). dataObject(invoice, sales). dataStore(db, stock).
+node(receive, desk). task(pay, desk). node(paid, desk).
 link(start, order). link(order, check). link(check, split, 'in "stock" & paid'). link(check, order, 'retry').
 link(split, pack). link(split, ship). link(pack, merge). link(ship, merge). link(merge, refund).
 link(refund, wait). link(wait, done).
@@ -89,8 +84,8 @@ func TestInvalidGraphs(t *testing.T) {
 	for _, facts := range []string{
 		`node(a). lane(l). link(a, l).`,
 		`dataObject(a). dataStore(b). link(a, b).`,
-		`node(a). lane(l). lane(m). memberOf(l, a). memberOf(m, a).`,
-		`subprocess(s). task(a). memberOf(s, a).`,
+		`node(a, l). node(a, m). lane(l). lane(m).`,
+		`subprocess(s). task(a, s).`,
 	} {
 		if _, err := generate(t, facts); err == nil {
 			t.Errorf("no error for %s", facts)

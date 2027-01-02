@@ -65,28 +65,23 @@ Good to know:
 ```prolog
 % who
 pool(shop).
-lane(sales).
+lane(sales, shop).
 
 % steps
-node(order_received).
-task(check_order).
-node(done).
-memberOf(shop, sales).
-memberOf(sales, order_received).
-memberOf(sales, check_order).
-memberOf(sales, done).
+node(order_received, sales).
+task(check_order, sales).
+node(done, sales).
 
 % flow
 link(order_received, check_order, '').
 link(check_order, done, 'ok').
 ```
 
-Facts of the same predicate must be next to each other. To spread them over the file, declare it at the top: `:- discontiguous memberOf/2, link/3.`
+Facts of the same predicate must be next to each other. To spread them over the file, declare it at the top: `:- discontiguous link/3, documentation/2.` The declarations of elements need no such line.
 
 | Fact | Meaning |
 | --- | --- |
-| `pool(x)`, `lane(x)` | a participant, and a subdivision of a participant |
-| `memberOf(container, x)` | a pool contains lanes, a lane contains nodes |
+| `pool(x)`, `lane(x, pool)` | a participant, and a subdivision of a participant |
 | `link(source, target, 'label')` | an arrow between two elements; the label is mandatory, use `''` when there is none |
 | `node(x)` | a node without a precise type |
 | `task(x)` | a task without a precise kind |
@@ -101,6 +96,8 @@ Facts of the same predicate must be next to each other. To spread them over the 
 | `calls(callActivity, process)` | the called process: a pool of the diagram, or the id of a process defined elsewhere |
 | `dataObject(x)`, `dataStore(x)` | temporary and persistent data |
 | `documentation(node, 'text')` | explains a node: not drawn, written as its BPMN `<documentation>` |
+
+The declaration of a node takes the lane holding it as a second argument: `user_task(pay, sales).` Without a lane, it is written `user_task(pay).` A boundary event is in the lane of its activity, no need to state it.
 
 A business rule is described by a rule and a fact, which are not drawn but can be queried:
 

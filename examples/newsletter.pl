@@ -12,29 +12,19 @@
 
 % ==== who ====
 pool(user_management).
-lane(accounts).
-lane(mailing).
+lane(accounts, user_management).
+lane(mailing, user_management).
 
 % ==== steps ====
-node(subscription_requested).
-business_rule_task(check_subscription).
-xor(can_subscribe).
-send_task(send_confirmation).
-receive_task(receive_confirmation).
-service_task(add_to_list).
-node(user_subscribed).
-node(subscription_refused).
+node(subscription_requested, accounts).
+business_rule_task(check_subscription, accounts).
+xor(can_subscribe, accounts).
+send_task(send_confirmation, mailing).
+receive_task(receive_confirmation, mailing).
+service_task(add_to_list, mailing).
+node(user_subscribed, mailing).
+node(subscription_refused, accounts).
 
-memberOf(user_management, accounts).
-memberOf(user_management, mailing).
-memberOf(accounts, subscription_requested).
-memberOf(accounts, check_subscription).
-memberOf(accounts, can_subscribe).
-memberOf(accounts, subscription_refused).
-memberOf(mailing, send_confirmation).
-memberOf(mailing, receive_confirmation).
-memberOf(mailing, add_to_list).
-memberOf(mailing, user_subscribed).
 
 % ==== flow ====
 link(subscription_requested, check_subscription, '').

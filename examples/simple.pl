@@ -10,25 +10,17 @@
 
 % ==== who ====
 pool(shop).
-lane(sales).
-lane(warehouse).
+lane(sales, shop).
+lane(warehouse, shop).
 
 % ==== steps ====
-node(order_received).
-business_rule_task(check_order).
-xor(can_ship).
-manual_task(ship_order).
-node(order_shipped).
-node(order_refused).
+node(order_received, sales).
+business_rule_task(check_order, sales).
+xor(can_ship, sales).
+manual_task(ship_order, warehouse).
+node(order_shipped, warehouse).
+node(order_refused, sales).
 
-memberOf(shop, sales).
-memberOf(shop, warehouse).
-memberOf(sales, order_received).
-memberOf(sales, check_order).
-memberOf(sales, can_ship).
-memberOf(sales, order_refused).
-memberOf(warehouse, ship_order).
-memberOf(warehouse, order_shipped).
 
 % ==== flow ====
 link(order_received, check_order, '').
