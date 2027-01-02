@@ -411,8 +411,9 @@ mentioned(X) :- compensates(X, _).
 mentioned(X) :- compensates(_, X).
 mentioned(X) :- calls(X, _).
 
-% only nodes and business rules are documented
-error(documentation_without_node, X) :- documentation(X, _), \+ node(X), \+ declared_rule(X, _).
+% nodes, business rules and predicates are documented: anything else is a typo
+error(documentation_without_node, X) :- documentation(X, _), \+ node(X), \+ declared_rule(X, _), \+ predicate(X).
+predicate(X) :- current_predicate(P), P = X/_.
 % the text is a quoted atom: not a number, a "string" nor a variable
 error(bad_documentation, X) :- documentation(X, Text), \+ atom(Text).
 

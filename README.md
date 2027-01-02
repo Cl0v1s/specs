@@ -96,6 +96,7 @@ Facts of the same predicate must be next to each other. To spread them over the 
 | `calls(callActivity, process)` | the called process: a pool of the diagram, or the id of a process defined elsewhere |
 | `dataObject(x)`, `dataStore(x)` | temporary and persistent data |
 | `documentation(node, 'text')` | explains a node: not drawn, written as its BPMN `<documentation>` |
+| `documentation(predicate, 'text')` | explains a predicate: written as the description of its decision or input data in DMN |
 
 The declaration of a node takes the lane holding it as a second argument: `user_task(pay, sales).` Without a lane, it is written `user_task(pay).` A boundary event is in the lane of its activity, no need to state it.
 
@@ -168,7 +169,7 @@ The full vocabulary is documented in the comments of [`bpmn.pl`](bpmn.pl).
 | `bad_attachment`, `boundary_without_type`, `sequence_to_boundary`, `bad_non_interrupting` | invalid boundary event |
 | `bad_compensation`, `compensation_in_flow` | invalid compensation |
 | `bad_call` | call from something else than a call activity, or to several processes |
-| `documentation_without_node` | documentation of something else than a node or a business rule |
+| `documentation_without_node` | documentation of something else than a node, a business rule or a predicate |
 | `bad_documentation` | the text of a documentation is not a quoted atom |
 | `business_rule_unapplied` | business rule that no task applies |
 | `business_rule_undocumented` | business rule without documentation |

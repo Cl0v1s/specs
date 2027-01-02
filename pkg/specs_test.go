@@ -150,3 +150,28 @@ business_rule(r, Order) :- order(Order).
 		t.Fatal(err)
 	}
 }
+
+// any predicate of the file can be documented, the text being written in the DMN.
+func TestPredicateDocumentation(t *testing.T) {
+	facts := `
+node(a).
+business_rule_task(b).
+link(a, b, '').
+applies(r, b).
+documentation(r, 'why').
+documentation(paid, 'Money received.').
+documentation(payment, 'What the bank says.').
+payment(o1).
+paid(O) :- payment(O).
+business_rule(r, O) :- paid(O).
+`
+	xml, err := GenerateDMN(facts, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"Money received.", "What the bank says."} {
+		if !strings.Contains(xml, "<description>"+text+"</description>") {
+			t.Errorf("missing description %q", text)
+		}
+	}
+}
